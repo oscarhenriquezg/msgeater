@@ -4,6 +4,7 @@
  * metadatos; la escritura a disco ocurre en main bajo demanda.
  */
 
+import type { ReviewApi } from './review';
 import type { Signal } from './forensics';
 
 export type { Signal };
@@ -47,7 +48,7 @@ export interface MsgMetadata {
 
 export interface MsgDocument {
   metadata: MsgMetadata;
-  /** HTML ya sanitizado en main (DOMPurify); listo para srcdoc del iframe. */
+  /** HTML sin sanitizar. Aplicar DOMPurify antes de renderizar. */
   bodyHtml: string;
   bodySource: BodySource;
   attachments: MsgAttachmentMeta[];
@@ -117,7 +118,7 @@ export type RemoteImageResult =
   | { ok: false; reason: 'error' | 'too-large' | 'not-image' };
 
 /** API expuesta al renderer vía contextBridge (preload). */
-export interface MsgEaterApi {
+export interface MsgEaterApi extends ReviewApi {
   /** Abre el diálogo nativo de "Abrir archivo" y carga el .msg elegido. */
   openFileDialog(): Promise<LoadResult | null>;
   /** Carga un archivo arrastrado (el renderer solo conoce la ruta). */

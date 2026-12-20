@@ -634,3 +634,43 @@ dialog p { font-size: 13.5px; }
   border-left-color: var(--border);
   color: var(--text-muted);
 }
+
+/* MsgEater Full · revisión y cabeceras */
+.toolbar .iconbtn { padding: 6px 8px; }
+.toolbar { gap: 6px; }
+#review-welcome { vertical-align: middle; }
+.review-results tr td:last-child { font-size: 12px; }
+.review-panel { width: min(1020px, 94vw); max-width: none; max-height: 94vh; padding: 20px; }
+.review-panel h2 { font-size: 20px; margin: 0 auto 0 0; }
+.review-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.review-panel :is(input, select) {
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px;
+  color: var(--text); background: var(--surface); font: inherit; font-size: 13px;
+}
+.review-panel input { flex: 1; min-width: 160px; }
+.review-panel progress { width: 100%; height: 7px; margin-top: 15px; accent-color: var(--accent); }
+#review-status { margin: 0 0 12px; font-size: 13px; }
+#review-save { margin-left: auto; }
+.review-results, #header-fields {
+  border: 1px solid var(--border); border-radius: 9px; margin: 12px 0 0;
+  overflow: auto; max-height: 46vh; min-height: 150px;
+}
+.review-results table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.review-results th { text-align: left; background: var(--chip-bg); position: sticky; top: 0; }
+.review-results :is(td,th) { padding: 10px; overflow-wrap: anywhere; }
+.review-results th:first-child { width: 38%; }
+.review-results th:nth-child(2) { width: 27%; }
+.review-results th:nth-child(3) { width: 14%; }
+.review-results td { border-bottom: 1px solid var(--border); unicode-bidi: plaintext; }
+.review-results tr:last-child td { border: none; }
+.review-results tr:hover { background: var(--bg); }
+.review-results button { color: var(--accent); text-align: left; font: inherit; font-weight: 600; padding: 0;
+  background: none; border: 0; cursor: pointer; overflow-wrap: anywhere; }
+.review-results button:hover { text-decoration: underline; }
+.review-results small { display: block; color: var(--text-muted); margin-top: 2px; }
+.review-results [data-high] { font-weight: 650; color: light-dark(#9c3010,#ffb79d); }
+#review-none { text-align: center; margin: 35px auto; }
+#review-pages { justify-content: center; font-size: 12px; margin-top: 8px; }
+#header-fields { white-space: pre-wrap; padding: 14px; font: 13px/1.65 monospace; overflow-wrap: anywhere; }
+#auth-summary span { font: 12px monospace; background: var(--chip-bg); padding: 5px 9px; border-radius: 6px; margin-bottom: 12px; }
+#review-welcome { margin-left: 6px; }

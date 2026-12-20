@@ -1,3 +1,4 @@
+import { clearBatch, registerReview } from './review';
 import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { readFile, writeFile, mkdir, mkdtemp } from 'node:fs/promises';
@@ -341,6 +342,7 @@ function createAppWindow(isMain: boolean): BrowserWindow {
 
   const wcId = win.webContents.id;
   win.on('closed', () => {
+    clearBatch(wcId);
     docs.delete(wcId);
     if (isMain) mainWindow = null;
   });
@@ -415,7 +417,7 @@ async function openDocument(filePath: string, win: BrowserWindow): Promise<LoadR
       win.webContents.send('document-loaded', failed);
       return failed;
     }
-    win.setTitle(`${basename(filePath)} — MsgEater`);
+    win.setTitle(`${basename(filePath)} — MsgEater Full`);
     addRecent(filePath);
     refreshMenu();
   }
@@ -441,6 +443,7 @@ function refreshMenu(): void {
 }
 
 function registerIpc(): void {
+  registerReview(openDocument);
   ipcMain.handle('dialog:open', async (e): Promise<LoadResult | null> => {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!win) return null;
@@ -648,7 +651,7 @@ function registerIpc(): void {
   ipcMain.handle('clear-document', (e) => {
     docs.delete(e.sender.id);
     const win = BrowserWindow.fromWebContents(e.sender);
-    win?.setTitle('MsgEater');
+    win?.setTitle('MsgEater Full');
     setExportEnabled(false);
   });
 
@@ -900,7 +903,7 @@ async function openEmbedded(senderWcId: number, attachmentId: number): Promise<L
     buffer: Buffer.from(inner.content),
     embeddedDepth: parent.embeddedDepth + 1
   });
-  win.setTitle(`${meta.fileName} — MsgEater`);
+  win.setTitle(`${meta.fileName} — MsgEater Full`);
   // La ventana nueva recoge su documento vía get-current-document al iniciar.
   return result;
 }

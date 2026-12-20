@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import MsgReaderModule, { type FieldsData, type ParserConfig } from '@kenjiuno/msgreader';
 
 // Interop CJS↔ESM: en Node ESM el default import de un paquete CJS es
@@ -110,7 +109,7 @@ export class MsgAdapter {
   }
 
   /** Valida y parsea un buffer .msg. Nunca lanza: todo error es un LoadError. */
-  static parse(buffer: Buffer, sourcePath: string): LoadResult {
+  static parse(buffer: Buffer, sourcePath: string, viewerOnly = false): LoadResult {
     const error = (code: LoadError['code'], detail?: string): LoadResult => ({
       ok: false,
       error: { code, detail }
@@ -149,7 +148,7 @@ export class MsgAdapter {
 
     try {
       const adapter = new MsgAdapter(reader, fields);
-      return { ok: true, document: adapter.toDocument(sourcePath) };
+      return { ok: true, document: adapter.toDocument(sourcePath, viewerOnly) };
     } catch (e) {
       return error('parse-error', e instanceof Error ? e.message : String(e));
     }
@@ -178,14 +177,14 @@ export class MsgAdapter {
    * usarlo en bucle costaría N parseos completos; aquí se abre una vez y se
    * itera, igual que hace `getEmlParts`.
    */
-  static getAttachmentHashes(buffer: Buffer): { id: number; sha256: string }[] {
+  static getAttachmentHashes(buffer: Buffer, digest: (bytes: Uint8Array) => string): { id: number; sha256: string }[] {
     try {
       const { reader, fields } = readMsg(buffer);
       const out: { id: number; sha256: string }[] = [];
       (fields.attachments ?? []).slice(0, MAX_ATTACHMENTS).forEach((a, id) => {
         try {
           const { content } = reader.getAttachment(a);
-          out.push({ id, sha256: createHash('sha256').update(content).digest('hex') });
+          out.push({ id, sha256: digest(content) });
         } catch {
           // Adjunto ilegible: se omite del listado, sin abortar el resto.
         }
@@ -258,9 +257,9 @@ export class MsgAdapter {
     }
   }
 
-  private toDocument(sourcePath: string): MsgDocument {
+  private toDocument(sourcePath: string, viewerOnly: boolean): MsgDocument {
     const { html, source } = this.resolveBody();
-    const attachments = this.listAttachments(html ?? '');
+    const attachments = this.listAttachments(html ?? '', viewerOnly);
     const withInline = html ? this.embedInlineImages(html, attachments) : '';
     return {
       metadata: this.extractMetadata(),
@@ -269,7 +268,7 @@ export class MsgAdapter {
       bodySource: source,
       attachments,
       sourcePath,
-      rawHeaders: this.fields.headers?.slice(0, MAX_RAW_HEADERS_BYTES)
+      rawHeaders: viewerOnly ? undefined : this.fields.headers?.slice(0, MAX_RAW_HEADERS_BYTES)
     };
   }
 
@@ -333,7 +332,7 @@ export class MsgAdapter {
     return { html: null, source: 'plaintext' };
   }
 
-  private listAttachments(bodyHtml: string): MsgAttachmentMeta[] {
+  private listAttachments(bodyHtml: string, viewerOnly: boolean): MsgAttachmentMeta[] {
     const list = (this.fields.attachments ?? []).slice(0, MAX_ATTACHMENTS);
     return list.map((a, index) => {
       const fileName = a.fileName ?? a.fileNameShort ?? a.name ?? `adjunto-${index + 1}`;
@@ -361,7 +360,7 @@ export class MsgAdapter {
         // del nombre visible: ambas las controla quien envía, y si discrepan
         // —un `invoice.docm` con la propiedad vacía o puesta a `.txt`— saltarse
         // la comprobación sería justo lo que buscaría un atacante.
-        hasMacros: officeExt ? this.detectMacros(a, officeExt) : undefined
+        hasMacros: !viewerOnly && officeExt ? this.detectMacros(a, officeExt) : undefined
       };
     });
   }
@@ -381,10 +380,13 @@ export class MsgAdapter {
         continue;
       }
       if (content.length > MAX_INLINE_IMAGE_BYTES || content.length > budget) continue;
-      budget -= content.length;
       const mime = MIME_BY_EXT[meta.extension] ?? 'application/octet-stream';
       const dataUri = `data:${mime};base64,${Buffer.from(content).toString('base64')}`;
-      out = out.split(`cid:${meta.contentId}`).join(dataUri);
+      const parts = out.split(`cid:${meta.contentId}`);
+      const cost = (parts.length - 1) * dataUri.length;
+      if (cost > budget) continue;
+      budget -= cost;
+      out = parts.join(dataUri);
     }
     return out;
   }

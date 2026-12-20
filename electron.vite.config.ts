@@ -11,6 +11,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve('src/main/index.ts'),
+          'review-worker': resolve('src/main/review-worker.ts'),
           'parser/worker': resolve('src/main/parser/worker.ts'),
           // CLI de análisis: Node puro, sin importar `electron`, para poder
           // ejecutarlo sin servidor gráfico (ver src/main/cli.ts).

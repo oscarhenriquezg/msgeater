@@ -1,5 +1,7 @@
 # MsgEater
 
+**Preview editions.** Light is a desktop viewer with selective image loading and link controls. A portable HTML viewer is included. Full adds batch review and searchable headers to the desktop app. [Compare and build both editions (Spanish)](docs/EDICIONES.md).
+
 <p align="center">
   <a href="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml"><img src="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/oscarhenriquezg/msgeater/actions/workflows/codeql.yml"><img src="https://github.com/oscarhenriquezg/msgeater/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>

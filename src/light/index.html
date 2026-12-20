@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-APP_HASH'; worker-src blob:; style-src 'unsafe-inline'; frame-src about:; img-src data:; base-uri 'none'; form-action 'none'">
+<title>MsgEater Light</title>
+<link rel="icon" href="data:image/png;base64,ICON_DATA">
+<style>
+:root {color-scheme:light dark;--bg:#f2f5fa;--surface:#fff;--ink:#15263d;--muted:#55667d;--line:#d4deea;--accent:#164eb9;--tag:#e5efff;--green:#086656}
+@media(prefers-color-scheme:dark){:root{--bg:#111824;--surface:#1c2636;--ink:#f0f4ff;--muted:#b3c1d7;--line:#374863;--accent:#97baff;--tag:#243d62;--green:#83e4ca}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
+nav,.brand,.local,button,.tools{display:flex;align-items:center;gap:10px}
+nav{padding:12px clamp(12px,4vw,54px);border-bottom:1px solid var(--line);background:var(--surface);justify-content:space-between}
+.brand{font-size:19px;letter-spacing:-.55px;font-weight:750;gap:6px}
+.brand span{font-size:12px;color:var(--accent);background:var(--tag);border-radius:5px;padding:2px 7px;letter-spacing:.1px}
+.local{color:var(--green);font-size:13px;font-weight:550;gap:6px}
+.local svg{width:17px;height:17px}
+button{font:inherit;font-weight:600;cursor:pointer;justify-content:center;border:1px solid var(--line);background:var(--surface);padding:7px 14px;border-radius:9px;color:var(--ink)}
+button:hover{border-color:var(--accent)}
+#landing{display:grid;place-content:center;padding:30px 18px;min-height:calc(90dvh - 62px)}
+#drop{text-align:center;background:var(--surface);border-radius:22px;border:1px solid var(--line);box-shadow:0 14px 38px #10245209;padding:clamp(30px,6vw,68px) clamp(16px,7vw,84px)}
+#drop svg{width:66px;color:var(--accent)}
+h1,h2{margin:12px 0 6px;line-height:1.25;letter-spacing:-.6px}
+h1{font-size:clamp(24px,4vw,34px)}
+p{color:var(--muted);margin:8px 0}
+#choose{margin:26px auto 0;padding:11px 24px;border:none;color:#fff;background:#1957c5}
+#choose:hover{background:#12439c}
+#info{text-align:center;margin:18px 0 0;font-size:13px}
+#status{text-align:center;max-width:500px;color:var(--accent)}
+article{max-width:1080px;margin:20px auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+header{padding:18px 24px;overflow-wrap:anywhere;max-height:37dvh;overflow:auto}
+h2{margin:0 0 14px;font-size:21px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;font-size:13px;margin:0}
+dt{color:var(--muted)}
+dd{margin:0;unicode-bidi:plaintext}
+#files{display:flex;flex-wrap:wrap;gap:6px}
+#files span{margin-top:12px;font-size:12px;background:var(--bg);padding:5px 9px;border-radius:6px}
+#views{display:flex;gap:6px;align-items:center;padding:10px 22px;background:var(--bg);border-block:1px solid var(--line)}
+#views button{padding:5px 12px;font-size:13px;border-radius:7px;background:transparent;color:var(--muted);border-color:transparent}
+#views button[aria-pressed=true]{background:var(--surface);color:var(--accent);border-color:var(--line)}
+#views button:hover{border-color:var(--accent)}
+#reading{padding:24px clamp(16px,5vw,72px) 42px;overflow-wrap:anywhere;line-height:1.65;font-size:16px;unicode-bidi:plaintext}
+#reading p{color:inherit;margin:0 0 1em}
+#reading li{margin:.4em 0}
+#reading :is(ul,ol){padding-inline-start:1.6em}
+#reading pre{white-space:pre-wrap;font-size:14px}
+#reading code{background:var(--tag);border-radius:4px;padding:2px 4px}
+#reading blockquote{margin-inline:0;padding-inline-start:14px;border-inline-start:3px solid var(--line)}
+#reading img[data-light-image]{cursor:pointer}
+#reading img{max-width:100%;height:auto}
+#reading h3{margin:.8em 0 .4em;font-size:1.15em}
+#reading .cell{margin-block:.65em}
+#reading .blocked{font-size:12px;color:var(--muted)}
+iframe{display:block;background:white;width:100%;height:calc(100dvh - 150px - var(--meta,200px));border:0;border-top:1px solid var(--line);min-height:230px}
+body.drag{outline:3px dashed var(--accent);outline-offset:-8px}
+@media(max-width:620px){nav{flex-wrap:wrap}.local span{display:none}article{margin:0;border:0;border-radius:0}header{padding:15px}.tools{gap:5px}button{padding:6px 9px}}
+#views{flex-wrap:wrap}
+#controls{margin-left:auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#controls label{font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:550}
+input[type=checkbox]{accent-color:#1957c5;width:16px;height:16px;flex-shrink:0}
+#views #images{color:var(--accent);border:1px solid var(--line);background:var(--surface)}
+#views #images:disabled{color:var(--muted)}
+#notice,#action-state{margin:0;padding:9px 24px;font-size:13px;overflow-wrap:anywhere}
+#notice{display:flex;align-items:center;gap:10px;background:#fff2d5;color:#71360c;flex-wrap:wrap}
+#notice button{margin-left:auto;border-color:#deb983;color:#71360c;background:#fff9ec;font-size:12px;padding:4px 10px}
+#action-state{color:var(--muted);background:var(--bg)}
+[data-light-link]{color:var(--accent);text-decoration:underline;cursor:pointer}
+[data-light-link][aria-disabled=true]{color:inherit;cursor:text;text-decoration:underline dotted;text-decoration-color:var(--muted)}
+[data-light-link][data-alert]{background:#ffedcc;color:#873400;border-bottom:2px dashed #c5490e}
+[data-light-link][data-alert]::after{content:' ⚠'}
+dialog{padding:23px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);max-width:min(92vw,560px);width:100%;max-height:88vh}
+dialog::backdrop{background:#08132566}
+dialog h3{margin:0;font-size:19px}
+dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
+button.commit{background:#1957c5;border-color:#1957c5;color:white}
+button:disabled{cursor:default;opacity:.65}
+#link-address,.preview-url{display:block;background:var(--bg);padding:10px 12px;overflow-wrap:anywhere;max-height:135px;overflow:auto;font:13px/1.5 monospace;direction:ltr}
+#link-host{overflow-wrap:anywhere}
+#link-warning{background:#fff2d5;color:#71360c;padding:9px 14px;border-radius:8px;overflow-wrap:anywhere}
+#choices,#suspects{overflow:auto;max-height:42vh}
+#choices label,.select-row{display:flex;align-items:center;gap:9px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer;overflow-wrap:anywhere}
+#choices label span{min-width:0}
+#choices small{color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#suspects p{color:var(--ink);overflow-wrap:anywhere}
+#suspects section{padding:10px 0;border-bottom:1px solid var(--line)}
+#suspects section button{margin:6px 0 0 auto;font-size:13px}
+#suspects p.risk{color:#84390e;background:#fff2d5;padding:6px 10px;border-radius:6px}
+#views #destinations{color:var(--accent);background:var(--surface);border:1px solid var(--line)}
+#format-note{margin:0;padding:8px 24px;font-size:13px}
+#remote-summary{font-size:13px}
+@media(max-width:680px){#controls{margin:0;gap:8px}#views{padding:8px 12px}#notice,#action-state{padding:8px 12px}}
+</style>
+</head>
+<body>
+<nav>
+  <div class="brand"><img alt="" width="34" height="34" src="data:image/png;base64,ICON_DATA">MsgEater <span>Light</span></div>
+  <div class="tools">
+    <div class="local"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 6v6q1 6 9 10 8-4 9-10V6Z"/><path d="m8 12 3 3 5-6"/></svg><span id="local"></span></div>
+    <button id="open" hidden></button><button id="close" hidden></button>
+  </div>
+</nav>
+<input hidden id="file" type="file" accept=".msg,.eml,.emlx">
+<main id="landing">
+  <div id="drop">
+    <svg viewBox="0 0 72 60" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"><rect x="5" y="11" width="62" height="43" rx="7" fill="var(--tag)"/><path d="M7 15 32 34q4 3 8 0l25-19M7 50l20-18m38 18L45 32"/></svg>
+    <h1 id="title"></h1><p id="hint"></p><button id="choose"></button>
+  </div>
+  <p id="status" role="status"></p><p id="info"></p>
+</main>
+<article hidden id="reader">
+  <header><h2 id="subject" dir="auto"></h2><dl></dl><div id="files"></div></header>
+  <div id="views">
+    <button id="show-reading" aria-controls="reading" aria-pressed="true"></button>
+    <button id="show-format" aria-controls="formatted" aria-pressed="false"></button>
+    <div id="controls">
+      <button id="images" hidden></button>
+      <button id="destinations" hidden></button>
+      <label><input id="links-on" type="checkbox"><span id="link-label"></span></label>
+    </div>
+  </div>
+  <div id="notice" hidden><strong id="alert-title"></strong><button id="details"></button></div>
+  <p id="action-state" role="status" hidden></p>
+  <section id="reading" dir="auto" tabindex="0"></section>
+  <p id="format-note" hidden></p>
+  <iframe id="formatted" hidden sandbox="allow-same-origin" title="Email" referrerpolicy="no-referrer"></iframe>
+</article>
+<dialog id="remote-dialog" aria-labelledby="image-title">
+  <h3 id="image-title"></h3>
+  <p id="image-warning"></p>
+  <label class="select-row"><input type="checkbox" id="select-all"><strong id="all-label"></strong></label>
+  <div id="choices"></div>
+  <p id="remote-summary"></p>
+  <footer><button data-cancel></button><button id="download" class="commit" disabled></button></footer>
+</dialog>
+<dialog id="leave-dialog" aria-labelledby="leave-title">
+  <h3 id="leave-title"></h3>
+  <p id="link-warning" hidden></p>
+  <p><strong id="link-host"></strong></p>
+  <div id="link-address" tabindex="0"></div>
+  <p id="leave-note"></p>
+  <footer><button data-cancel></button><button id="visit" class="commit"></button></footer>
+</dialog>
+<dialog id="risk-dialog" aria-labelledby="risks-title">
+  <h3 id="risks-title"></h3>
+  <p id="risks-note"></p>
+  <div id="suspects"></div>
+  <footer><button id="dismiss"></button></footer>
+</dialog>
+<!--APP-->
+</body></html>

@@ -91,7 +91,11 @@ export function registerReview(open: (path: string, win: BrowserWindow) => Promi
     batches.set(id, batch);
     return { count: batch.paths.length, limited: files.length > LIMIT };
   });
-  ipcMain.handle('review:next', e => batches.get(e.sender.id)?.next() ?? null);
+  ipcMain.handle('review:next', async e => {
+    const batch = batches.get(e.sender.id);
+    if (!batch) return null;
+    return await batch.next();
+  });
   ipcMain.handle('review:stop', e => batches.get(e.sender.id)?.stop());
   ipcMain.handle('review:clear', e => clearBatch(e.sender.id));
   ipcMain.handle('review:open', (e, index: number) => {

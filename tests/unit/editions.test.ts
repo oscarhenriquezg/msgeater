@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readLight } from '../../src/main/parser/light';
@@ -51,6 +52,21 @@ describe('MsgEater Full', () => {
     expect(row).not.toHaveProperty('bodyHtml');
     expect(row).not.toHaveProperty('rawHeaders');
     expect(JSON.stringify(row)).not.toContain(fixture(''));
+  });
+  it('rechaza enlaces simbólicos y archivos que superan el límite antes de leer', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'msgeater-lote-'));
+    try {
+      const link = join(folder, 'link.eml');
+      symlinkSync(fixture('sample.eml'), link);
+      expect((await summarize(link)).error).toBe('not-found');
+      const large = join(folder, 'large.msg');
+      writeFileSync(large, '');
+      truncateSync(large, 501 * 1024 * 1024);
+      expect((await summarize(large)).error).toBe('too-large');
+      expect((await summarize(fixture('sample.emlx'))).error).toBeUndefined();
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
   it('conserva las señales de macros y los errores de lectura', async () => {
     expect((await summarize(fixture('office-macros.msg'))).kinds).toContain('office-macro');

@@ -679,6 +679,7 @@ test('Full: revisión por lote, cabeceras y resumen sin rutas', async () => {
     await expect(page.locator('#header-fields')).toContainText('Received:');
     await expect(page.locator('#header-fields')).not.toContainText('Subject:');
     await page.keyboard.press('Escape');
+    await expect(page.locator('#headers-panel')).toBeHidden();
     await page.click('#btn-review');
     await page.click('#review-clear');
     await expect(page.locator('#review-rows tr')).toHaveCount(0);

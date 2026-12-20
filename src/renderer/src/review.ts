@@ -37,6 +37,14 @@ function setupHeaders(current: () => MsgDocument | null): void {
     fields.scrollTop = 0;
   };
   input.oninput = update;
+  // Chromium usa Escape para vaciar un campo de búsqueda con texto.
+  // En Cabeceras debe volver al mensaje con una sola pulsación.
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dialog.close();
+  });
   copy.onclick = () => {
     api.copyText(fields.textContent ?? '');
     copy.textContent = label('copied');

@@ -60,9 +60,13 @@ export async function parseEml(buffer: Buffer, sourcePath: string): Promise<Load
     const cid = a.cid;
     if (!cid || !html.includes(`cid:${cid}`)) continue;
     if (a.content.length > MAX_INLINE_IMAGE_BYTES || a.content.length > budget) continue;
-    budget -= a.content.length;
     const mime = a.contentType || 'application/octet-stream';
-    html = html.split(`cid:${cid}`).join(`data:${mime};base64,${a.content.toString('base64')}`);
+    const parts = html.split(`cid:${cid}`);
+    const uri = `data:${mime};base64,${a.content.toString('base64')}`;
+    const cost = (parts.length - 1) * uri.length;
+    if (cost > budget) continue;
+    budget -= cost;
+    html = parts.join(uri);
   }
 
   const attachments = attachmentsRaw.map((a, index) => {

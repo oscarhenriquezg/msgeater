@@ -649,3 +649,39 @@ test('modo consola: analiza con la ventana abierta y sin perder salida', async (
   // Y la ventana sigue en pie: el análisis no interfiere con la instancia viva.
   await expect(page.locator('#header')).toBeVisible();
 });
+
+test('Full: revisión por lote, cabeceras y resumen sin rutas', async () => {
+  await launch();
+  const dir = mkdtempSync(join(tmpdir(), 'msgeater-review-'));
+  try {
+    const report = join(dir, 'review.json');
+    const paths = ['random-bytes.msg', 'spoofed.eml', 'sample.emlx'].map(f => join(FIXTURES, f));
+    await app.evaluate(({dialog}, {paths, report}) => {
+      dialog.showOpenDialog = async () => ({canceled:false, filePaths:paths});
+      dialog.showSaveDialog = async () => ({canceled:false, filePath:report});
+    }, {paths, report});
+    await page.click('#review-welcome');
+    await page.click('#review-pick');
+    await expect(page.locator('#review-rows tr')).toHaveCount(3);
+    await page.selectOption('#review-filter', 'signals');
+    await expect(page.locator('#review-rows tr')).toHaveCount(1);
+    await page.click('#review-save');
+    await expect(page.locator('#review-status')).toContainText(/guardado|saved/i);
+    const text = readFileSync(report, 'utf8');
+    expect(JSON.parse(text).processed).toBe(3);
+    expect(text).not.toContain('bodyHtml');
+    expect(text).not.toContain(FIXTURES);
+    await page.click('#review-rows button');
+    await expect(page.locator('#subject')).toHaveText('Verifica tu cuenta');
+    await page.click('#btn-headers');
+    await expect(page.locator('#auth-summary')).toContainText('DMARC');
+    await page.fill('#header-search','received');
+    await expect(page.locator('#header-fields')).toContainText('Received:');
+    await expect(page.locator('#header-fields')).not.toContainText('Subject:');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#headers-panel')).toBeHidden();
+    await page.click('#btn-review');
+    await page.click('#review-clear');
+    await expect(page.locator('#review-rows tr')).toHaveCount(0);
+  } finally { rmSync(dir, {recursive:true, force:true}); }
+});

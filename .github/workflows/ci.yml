@@ -31,6 +31,13 @@ jobs:
       # (vitest corre en node y no puede ejecutar código que necesita DOM).
       - run: npm run test:coverage
       - run: npm run build
+      - run: npx playwright install chromium --only-shell
+      - name: Guardar MsgEater Light
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: msgeater-light
+          path: dist/MsgEater-Light.html
+          if-no-files-found: error
       - name: E2E (Playwright + Electron)
         run: xvfb-run -a npx playwright test
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -51,9 +58,10 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx electron-builder --linux --publish never
+      - run: npx electron-builder -c electron-builder.light.yml --linux --publish never
       - name: Verificar tamaño del artefacto (NFR-06 ≤150 MB)
         run: |
-          for f in release/*.AppImage; do
+          for f in release/*.AppImage release/light/*.AppImage; do
             size=$(stat -c%s "$f")
             echo "$f: $((size / 1024 / 1024)) MB"
             [ "$size" -le $((150 * 1024 * 1024)) ] || exit 1
@@ -65,6 +73,8 @@ jobs:
             release/*.AppImage
             release/*.deb
             release/*.rpm
+            release/light/*.deb
+            release/light/*.AppImage
 
   package-macos:
     needs: test
@@ -81,9 +91,14 @@ jobs:
       - run: npx electron-builder --mac --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - run: npx electron-builder -c electron-builder.light.yml --mac --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: macos-packages
           path: |
             release/*.dmg
             release/*.zip
+            release/light/*.dmg
+            release/light/*.zip

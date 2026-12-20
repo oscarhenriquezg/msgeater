@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src data: about:; script-src 'self'" />
-  <title>MsgEater</title>
+  <title>MsgEater Full</title>
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
@@ -13,6 +13,7 @@
     <nav id="toolbar" class="toolbar" aria-label="Acciones">
       <button id="btn-new" class="btn iconbtn"></button>
       <button id="btn-open" class="btn iconbtn"></button>
+      <button id="btn-review" class="btn" data-review="batch"></button>
       <button id="btn-save-as" class="btn iconbtn" data-needs-doc></button>
       <span class="divider" aria-hidden="true"></span>
       <button id="btn-copy" class="btn iconbtn" data-needs-doc></button>
@@ -26,6 +27,7 @@
       <button id="btn-link-warn" class="btn iconbtn" data-needs-doc aria-pressed="false"></button>
       <span class="divider" aria-hidden="true"></span>
       <button id="btn-analysis" class="btn iconbtn" data-needs-doc></button>
+      <button id="btn-headers" class="btn" data-review="headers" data-needs-doc></button>
       <button id="btn-source" class="btn iconbtn" data-needs-doc></button>
       <span class="spacer" aria-hidden="true"></span>
       <div id="export-wrap" class="export-wrap">
@@ -67,6 +69,7 @@
         <p id="welcome-hint"></p>
         <p id="welcome-or" class="muted"></p>
         <button id="btn-welcome-open" class="btn primary"></button>
+        <button id="review-welcome" class="btn" data-review="batch"></button>
       </div>
     </section>
 
@@ -235,6 +238,61 @@
         <button id="btn-linkwarn-cancel" class="btn"></button>
         <button id="btn-linkwarn-confirm" class="btn primary"></button>
       </div>
+    </dialog>
+
+    <dialog id="headers-panel" class="review-panel" aria-labelledby="headers-title">
+      <div class="review-bar">
+        <h2 id="headers-title" data-review="headers"></h2>
+        <button class="btn" data-dismiss data-review="close"></button>
+      </div>
+      <p class="muted" data-review="authHint"></p>
+      <div id="auth-summary" class="review-bar"></div>
+      <div class="review-bar">
+        <input id="header-search" type="search" autocomplete="off" spellcheck="false" />
+        <button id="copy-headers" class="btn" data-review="copy"></button>
+      </div>
+      <p id="header-limit" hidden data-review="truncated"></p>
+      <pre id="header-fields" tabindex="0"></pre>
+    </dialog>
+
+    <dialog id="review-panel" class="review-panel" aria-labelledby="review-title">
+      <div class="review-bar">
+        <h2 id="review-title" data-review="batch"></h2>
+        <button class="btn" data-dismiss data-review="back"></button>
+      </div>
+      <p class="muted" data-review="hint"></p>
+      <div class="review-bar">
+        <button id="review-pick" class="btn primary" data-review="files"></button>
+        <button id="review-folder" class="btn" data-review="folder"></button>
+        <button id="review-stop" class="btn" hidden data-review="stop"></button>
+        <button id="review-clear" class="btn" data-review="clear"></button>
+        <button id="review-save" class="btn" data-review="save"></button>
+      </div>
+      <progress id="review-progress" max="1" value="0"></progress>
+      <p id="review-status" role="status"></p>
+      <div class="review-bar">
+        <input id="review-search" type="search" autocomplete="off" spellcheck="false" />
+        <select id="review-filter">
+          <option value="all" data-review="all"></option>
+          <option value="high" data-review="high"></option>
+          <option value="signals" data-review="signals"></option>
+          <option value="attachments" data-review="attachments"></option>
+          <option value="errors" data-review="errors"></option>
+        </select>
+      </div>
+      <div id="review-scroll" class="review-results">
+        <table><thead><tr>
+          <th data-review="message"></th><th data-review="sender"></th>
+          <th data-review="attachments"></th><th data-review="result"></th>
+        </tr></thead><tbody id="review-rows"></tbody></table>
+        <p id="review-none" class="muted"></p>
+      </div>
+      <div class="review-bar" id="review-pages" hidden>
+        <button class="btn" id="review-prev" data-review="prev"></button>
+        <span id="review-range"></span>
+        <button class="btn" id="review-next" data-review="next"></button>
+      </div>
+      <p class="muted" data-review="disclaimer"></p>
     </dialog>
 
     <!-- UI-06: toasts -->

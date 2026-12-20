@@ -7,6 +7,8 @@ import { ICONS } from './icons';
 import { initI18n, locale, t } from './i18n';
 import { sanitizeEmailHtml } from './sanitize';
 
+import { setupReview } from './review';
+
 const api = window.msgEater;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T =>
@@ -104,6 +106,7 @@ function setDocButtonsEnabled(enabled: boolean): void {
 }
 
 function showEmpty(): void {
+  $<HTMLDialogElement>('headers-panel').close();
   currentDoc = null;
   setDocButtonsEnabled(false);
   closeFindBar();
@@ -114,6 +117,7 @@ function showEmpty(): void {
 }
 
 function showError(result: Extract<LoadResult, { ok: false }>): void {
+  $<HTMLDialogElement>('headers-panel').close();
   currentDoc = null;
   setDocButtonsEnabled(false);
   closeFindBar();
@@ -132,6 +136,7 @@ function showError(result: Extract<LoadResult, { ok: false }>): void {
 }
 
 function showDocument(doc: MsgDocument): void {
+  $<HTMLDialogElement>('headers-panel').close();
   currentDoc = doc;
   el.emptyState.hidden = true;
   el.errorState.hidden = true;
@@ -1270,6 +1275,7 @@ function setupDragAndDrop(): void {
 
 async function init(): Promise<void> {
   initI18n(await api.getLocale());
+  setupReview(() => currentDoc);
   appInfo = await api.getAppInfo();
   document.title = t('app.title');
 

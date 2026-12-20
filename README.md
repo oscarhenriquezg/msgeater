@@ -1,5 +1,7 @@
 # MsgEater
 
+**Ediciones en prueba.** Light es un visor de escritorio con descarga selectiva de imágenes y control de enlaces. También incluye un HTML portátil de lectura local. Full conserva el escritorio y agrega revisión por lotes y búsqueda de cabeceras. [Comparar ediciones y compilar](docs/EDICIONES.md).
+
 <p align="center">
   <a href="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml"><img src="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/oscarhenriquezg/msgeater/actions/workflows/codeql.yml"><img src="https://github.com/oscarhenriquezg/msgeater/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>

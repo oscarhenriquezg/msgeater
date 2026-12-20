@@ -1,0 +1,39 @@
+appId: io.github.oscarhenriquez.msgeater.light
+productName: MsgEater Light
+directories:
+  app: dist/light-app
+  output: release/light
+  buildResources: build
+files:
+  - '!node_modules/**'
+  - '!**/node_modules/**/*'
+  - viewer.html
+  - main.cjs
+  - preload.cjs
+  - icon.png
+  - LICENSE.md
+asar: true
+npmRebuild: false
+fileAssociations:
+  - ext: msg
+    name: Outlook Message
+    mimeType: application/vnd.ms-outlook
+    role: Viewer
+  - ext: eml
+    name: Email
+    mimeType: message/rfc822
+    role: Viewer
+  - ext: emlx
+    name: Apple Mail
+    mimeType: application/x-emlx
+    role: Viewer
+linux:
+  executableName: msgeater-light
+  syncDesktopName: true
+  category: Office
+  target: [deb, AppImage]
+  artifactName: MsgEater-Light-${version}-${arch}.${ext}
+mac:
+  category: public.app-category.productivity
+  target: [dmg, zip]
+  artifactName: MsgEater-Light-${version}-macOS-${arch}.${ext}

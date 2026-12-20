@@ -9,7 +9,10 @@ directories:
   buildResources: build
 
 files:
-  - out/**
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+  - '!**/node_modules/bare-*/prebuilds/**/*.bare'
   - package.json
   - build/icon.png # icono de ventana y del diálogo Acerca de
 
@@ -45,10 +48,17 @@ mac:
       arch: universal
   darkModeSupport: true
   minimumSystemVersion: '12.0'
-  # Prebuilds .bare (bare-fs, vía archiver→tar-stream) son idénticos entre
-  # arquitecturas y solo se usan en el runtime Bare, no en Node. Se toman del
-  # build x64 para que no rompan el merge del binario universal.
-  x64ArchFiles: '**/*.bare'
+  extendInfo:
+    CFBundleDisplayName: MsgEater Full
+  fileAssociations:
+    - ext: eml
+      name: Email
+      role: Viewer
+      rank: Alternate
+    - ext: emlx
+      name: Apple Mail
+      role: Viewer
+      rank: Alternate
   # Firma/notarización: definir CSC_LINK / APPLE_ID en el entorno de build macOS.
 
 dmg:

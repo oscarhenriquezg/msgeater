@@ -12,6 +12,12 @@ import type {
  */
 
 const api: MsgEaterApi & { openDroppedFile(file: File): Promise<LoadResult> } = {
+  selectBatch: folder => ipcRenderer.invoke('review:select', folder),
+  nextBatch: () => ipcRenderer.invoke('review:next'),
+  stopBatch: () => ipcRenderer.invoke('review:stop'),
+  clearBatch: () => ipcRenderer.invoke('review:clear'),
+  openBatch: index => ipcRenderer.invoke('review:open', index),
+  saveBatch: () => ipcRenderer.invoke('review:save'),
   openFileDialog: () => ipcRenderer.invoke('dialog:open'),
   openPath: (path) => ipcRenderer.invoke('open-path', path),
   openEmbedded: (attachmentId) => ipcRenderer.invoke('open-embedded', attachmentId),

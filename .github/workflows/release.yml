@@ -24,9 +24,10 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx electron-builder --linux --publish never
+      - run: npx electron-builder -c electron-builder.light.yml --linux --publish never
       - name: Verificar tamaño (NFR-06 ≤150 MB)
         run: |
-          for f in release/*.AppImage; do
+          for f in release/*.AppImage release/light/*.AppImage; do
             size=$(stat -c%s "$f")
             [ "$size" -le $((150 * 1024 * 1024)) ] || { echo "$f excede 150MB"; exit 1; }
           done
@@ -34,9 +35,12 @@ jobs:
         with:
           draft: true
           files: |
+            dist/MsgEater-Light.html
             release/*.AppImage
             release/*.deb
             release/*.rpm
+            release/light/*.deb
+            release/light/*.AppImage
 
   build-macos:
     runs-on: macos-latest
@@ -57,12 +61,17 @@ jobs:
       - run: npx electron-builder --mac --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - run: npx electron-builder -c electron-builder.light.yml --mac --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           draft: true
           files: |
             release/*.dmg
             release/*.zip
+            release/light/*.dmg
+            release/light/*.zip
 
   # Metadatos de seguridad sobre los artefactos ya publicados (draft): un
   # checksum y una procedencia firmada que un tercero puede verificar sin

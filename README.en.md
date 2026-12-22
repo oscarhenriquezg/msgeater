@@ -1,7 +1,5 @@
 # MsgEater
 
-**Preview editions.** Light is a desktop viewer with selective image loading and link controls. A portable HTML viewer is included. Full adds batch review and searchable headers to the desktop app. [Compare and build both editions (Spanish)](docs/EDICIONES.md).
-
 <p align="center">
   <a href="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml"><img src="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/oscarhenriquezg/msgeater/actions/workflows/codeql.yml"><img src="https://github.com/oscarhenriquezg/msgeater/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>
@@ -23,263 +21,169 @@
   <img src="assets/icon-source/png/MsgEater-256x256.png" alt="MsgEater icon" width="128" />
 </p>
 
-Lightweight, cross-platform desktop viewer (**Linux and macOS**) for Microsoft
-Outlook `.msg` files. Works **100% offline**: your mail never leaves your
-machine.
+Open Outlook messages (`.msg`), Internet email (`.eml`) and Apple Mail files (`.emlx`) on **Linux and macOS** without installing Outlook or uploading messages to a server.
 
-![MsgEater main window showing an email and the export menu](assets/screenshots/main-window.png)
+- **Light** is for reading a single email. Check where links lead and choose which images to download. A portable HTML viewer is also available.
+- **Full** is for working with messages. Choose it to save an attachment, export a PDF, inspect headers or review a whole folder.
 
-## Motivation
+> **Availability.** Light and Full are preview editions on the `main` branch. The [stable v0.8.0 release](https://github.com/oscarhenriquezg/msgeater/releases/tag/v0.8.0) predates the split. [Get the right edition](#installation).
 
-On macOS and Linux there is no native way to open a `.msg` file received from a
-corporate Windows/Outlook environment. The scenario is common: a support
-ticket, an email forwarded by a colleague, an attachment in a work management
-system… and there it is, a `.msg` your system cannot open.
+## Features by edition
 
-Existing alternatives don't solve the problem well:
+### Reading and attachments
 
-- **Installing Outlook** is not an option on Linux, and on macOS it means a
-  Microsoft 365 subscription just to read a single file.
-- The **desktop viewers** that do exist tend to break the message formatting
-  (they lose the original HTML, show partial headers), fail to display
-  attachments properly, or are abandoned/unsafe projects that execute the
-  email's content without sanitizing it.
-- **Online converters and viewers** are arguably the worst option: you upload
-  an email — sometimes confidential, with customer or company data — to a
-  third-party server you know nothing about. What do they do with the content?
-  How long do they keep it? The addresses they extract likely end up feeding
-  spam databases, attachments are exposed to being copied or leaked, and the
-  message body — which may contain sensitive information — becomes accessible
-  to whoever operates that service. On top of that, uploading corporate mail to
-  an unauthorized tool usually violates company data-handling policies outright,
-  and many of these sites are sustained by aggressive advertising or are simply
-  a front to install other software: the "free viewer" is, in fact, the product
-  that monetizes your email.
+| Feature | Light | Full |
+|---|---|---|
+| Formats | MSG, EML and EMLX, up to 50 MiB per file | Same formats. Up to 500 MiB for MSG and 128 MiB for the MIME content of EML and EMLX |
+| Message body | **Reader** simplifies the layout. **Original layout** keeps supported styling | Formatted view, in-message search, zoom and a dark mode for the message body |
+| Message details | Subject, sender, recipients and date sent | Also shows the date received when available and copies metadata as text or JSON |
+| Attachments | File names and sizes | Open, save, drag out, save all and open supported attached messages in separate windows |
+| Recent files | No in-app history | Up to 10 recent paths in the File menu |
 
-MsgEater was born out of frustration with all of this: distrust of a closed,
-proprietary format like `.msg`, and the lack of a decent, open and safe
-alternative to read it without handing control of that data to anyone. Hence
-the name and the icon too: a Tux that eats `.msg` files to digest them — parse
-them, sanitize them — and display them without letting them leave your machine.
+Both editions detect formats by content, display plain text, HTML and embedded images, and recover Outlook RTF bodies when possible. Converting RTF without embedded HTML can change the layout. The interface is available in English and Spanish.
 
-## Features
+### Images, links and privacy
 
-### 📬 Viewing
+| Control | Light | Full |
+|---|---|---|
+| Remote images | **Choose images** lets you select some or all available images. Public HTTPS only, up to 5 MiB each, without redirects | Click each placeholder and confirm the download. HTTP and HTTPS, up to 25 MiB per image |
+| Links | Blocked for each new message. **View links** lists destinations. **Enable links** lets you open a link after confirmation | Shows the destination and asks for confirmation. **Disable links in message** blocks all links |
+| Possible impersonation | Warns when you open the message and lists suspicious destinations | Warns when you follow a link. Turn on **Highlight misleading links** to flag them in the message body |
 
-| Feature | Detail |
-|---|---|
-| **Input formats** | `.msg` (Outlook), `.eml` (RFC 5322) and `.emlx` (Apple Mail), with **content-based detection** (a renamed extension still opens) |
-| **Complete metadata** | Subject, sender, recipients (To/CC/BCC), sent and received dates |
-| **Body fallback chain** | Native HTML → de-encapsulated RTF (recovers Outlook's original HTML) → approximate RTF → plain text |
-| **Embedded images** | `cid:` images render in place; remote ones are blocked (placeholder) and only load on click, after a tracking warning |
-| **Nested messages** | An attached `.msg`/`.eml` opens in **its own window** for side-by-side comparison |
-| **Exchange addresses** | Resolves the real SMTP address instead of the internal X.500 DN (`/o=ExchangeLabs/...`) |
-| **Language and theme** | Spanish/English following the system · automatic light/dark |
+You can read and analyze messages offline. Both editions filter HTML and block remote images by default. Neither app sends telemetry. **Downloading an image can reveal your IP address and confirm that you opened the email.** Opening a link connects your browser to the destination.
 
-### 🔒 Security and privacy
+Warnings flag differences between the displayed and actual domains or characters that resemble those in another domain. Legitimate tracking links may trigger a warning. A message can still be unsafe even when no warnings appear.
 
-| Feature | Detail |
-|---|---|
-| **Hostile content** | The body is sanitized (DOMPurify) and isolated in a sandboxed iframe with no scripts + a restrictive CSP |
-| **No network** | Zero automatic outbound traffic: blocked at the session layer (verifiable with `tcpdump`), zero telemetry. The only exception is downloading a remote image you explicitly ask for |
-| **Remote images** | Blocked by default. Clicking the placeholder shows a warning explaining the tracking (tracking pixel: IP, date/time of reading) before downloading it |
-| **Anti-phishing** | Every link's real URL is shown on hover; clicking requires confirmation before leaving to the browser, and if the link is deceptive the warning itself explains why |
-| **Deceptive links** | Optional highlighting of links whose text suggests a different domain than the real target (`<a>paypal.com</a>` → `evil.com`) |
-| **Unlink** | One button renders every link inert (struck through) so you can inspect suspicious mail safely |
-| **Office macros** | Flags a `.docm`/`.xls`/… carrying a VBA project, without opening or running it |
-| **Delivery route** | The `Received` chain as a readable timeline (origin, hops, IPs and delays), with the caveat that the sender can fabricate the earliest hops |
-| **Command-line analysis** | `msgeater --analyze mail.eml`: the same analysis with no window and no display server (`--json` to pipe it). Triaging a whole mailbox is not done one message at a time. [Guide](docs/USER-GUIDE.md#11-analizador-de-línea-de-comandos-sin-ventana) |
-| **Attachments under control** | Only written to disk on an explicit action; temporary files from "Open" are purged on exit |
+### Analysis and export
 
-### 🛠️ Actions and export
+| Feature | Light | Full |
+|---|---|---|
+| Transport headers | No | Search by field or value, copy visible fields and view SPF, DKIM, DMARC and ARC results when present |
+| Technical analysis | No | Delivery route, IP addresses, domains, URLs, SHA-256 attachment hashes and VBA macro detection |
+| Source view | No | Syntax highlighting, MSG MAPI properties, HTML filter changes, and base64 and quoted-printable decoding |
+| Batch review | No | Up to 5,000 files per batch, filters and a JSON report of processed files |
+| Command-line analysis | No | One or more files, with text or JSON output |
+| Printing and export | No built-in tools | Printing, rich copy and export to PDF, EML, PNG, HTML, TXT, Markdown, MHT, JSON and ZIP |
 
-| Feature | Detail |
-|---|---|
-| **Toolbar** | [Lucide](https://lucide.dev) icons: New · Open · Save as · Copy · Find · body zoom · darken body · Unlink · highlight deceptive links · source view · Export · About (Print stays in the menu, Ctrl+P) |
-| **Export** (9 formats) | **PDF** (A4/Letter), **EML**, **PNG** (+copy to clipboard), **HTML**, **TXT**, **Markdown**, **MHT** (web page with embedded images), **JSON** (pipelines) and **ZIP** (message + metadata + bodies + attachments) |
-| **Save as…** | A dialog with **the same formats as Export** (plus the original); the format follows the chosen extension (Ctrl+S) |
-| **Copy with formatting** | Copies the selection (or the whole body) preserving rich text and images |
-| **Draggable attachments** | Drag an attachment out of the app to drop it in your file manager or a new email |
-| **Accessibility** | Body zoom and high-contrast mode (dark background, light text) independent of the window |
-| **Print** | System dialog for the message and its headers (Ctrl+P) |
-| **Search** | In the body (Ctrl+F): highlighting, match counter and scroll to match |
-| **Attachments** | Click to Open with the default app or Save; "Save all" with verified integrity |
-| **Copy** | Addresses with one click (or all of a field) · metadata as text or JSON |
-| **Recent files** | Last 10, persistent, in the File menu |
-| **OS association** | Dialog to choose which types (.msg/.eml/.emlx) the app opens (Linux via xdg-mime; Finder guide on macOS) |
+<details>
+<summary>Reading and export limits</summary>
 
-### 🔬 Technical analysis (source view)
+- Outlook appointments, contacts and tasks are outside the scope of the message viewer. Encrypted S/MIME messages must be decrypted first.
+- Full limits the headers panel to 262,144 characters and warns if the content may be truncated.
+- Full limits PNG height to 20,000 pixels. Use PDF for longer messages.
 
-| Feature | Detail |
-|---|---|
-| **Syntax highlighting** | Headers, HTML tags/attributes and base64 blocks, with search, copy, print and export |
-| **Message path** | Chronological `Received` chain with the **delay between hops** and **SPF/DKIM/DMARC** results |
-| **Decoder** | Select base64 or quoted-printable and decode it in place |
-| **Raw MAPI properties** | Full PidTag table of the `.msg` (forensic) |
-| **Sanitization diff** | Exact list of the scripts/handlers the email carried and that were removed |
+</details>
 
 ## Installation
 
-### Quick install (one line)
+### Try Light or Full
 
-Works on **Linux and macOS**; the script detects your system and downloads the
-right artifact. If you already have a version installed, it updates it (and if
-you came from a different method than the one your distro now resolves to, it
-offers to clean up the previous one so you don't end up with duplicate menu
-entries):
+In [GitHub Actions](https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml?query=branch%3Amain), open a successful **CI** run on `main`. Under **Artifacts**, download and extract the package for your system. Preview artifacts can expire.
 
-```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)"
-```
+| Platform | Light | Full |
+|---|---|---|
+| Linux · `linux-packages` | `MsgEater-Light-…` as DEB or AppImage | `MsgEater-<version>-…` as DEB, RPM or AppImage |
+| macOS · `macos-packages` | `MsgEater Light.app` in a DMG or ZIP | `MsgEater.app` in a universal DMG or ZIP |
+| Browser · `msgeater-light` | Open `MsgEater-Light.html` directly from disk | Desktop only |
 
-- **Linux** — detects your distro family: `.deb` on Debian/Ubuntu/Mint…,
-  `.rpm` on Fedora/RHEL/openSUSE… (both through the system package manager,
-  which asks for sudo). If it recognizes neither, it falls back to the AppImage
-  in `~/.local/bin` with its own menu entry (no root required).
-- **macOS** — installs `MsgEater.app` into `~/Applications` and removes the
-  Gatekeeper quarantine attribute (the app is unsigned).
+The **portable HTML version of Light** lets you read messages and inspect links without installing an app. Selective image downloads and the system **Open With** menu require the desktop app.
 
-> On Linux, if it ends up using the AppImage, that requires **FUSE2**
-> (`libfuse2`). If you see a FUSE error on startup, install it
-> (`sudo apt install libfuse2` / `sudo dnf install fuse fuse-libs`) or run with
-> `~/.local/bin/MsgEater.AppImage --appimage-extract-and-run`.
+On Linux, install your distribution's package or mark the AppImage as executable. If FUSE 2 is missing, start the AppImage with `--appimage-extract-and-run`. On macOS, drag the app to **Applications**. Light and Full can coexist. **Full keeps the original MsgEater app name and identifier**, so Finder may offer to replace the previous version.
 
-### Manual (and verifiable) download
+The preview packages for macOS are not notarized by Apple. If macOS reports that the app is damaged, discard that copy. You can [build on your Mac](#development) and verify the local signature with the system tools.
 
-The quick install above prioritizes convenience. If you'd rather check for
-yourself that the binary corresponds exactly to this repo's code before running
-it, download manually from
-[Releases](https://github.com/oscarhenriquezg/msgeater/releases) — every
-release includes `SHA256SUMS` and a signed (Sigstore)
-[GitHub Artifact Attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds)
-per artifact. Full steps, with commands for Linux and macOS, are in
-**[docs/VERIFY-RELEASE.md](docs/VERIFY-RELEASE.md)**.
+### Previous stable release
 
-**Linux** — AppImage (recommended, any distro with glibc ≥ 2.35), `.deb` or `.rpm`:
-
-```bash
-chmod +x "MsgEater-x.y.z-x86_64.AppImage"
-./"MsgEater-x.y.z-x86_64.AppImage" mail.msg
-```
-
-**macOS** — mount the `.dmg` and drag the app to Applications (macOS 12+,
-universal binary).
-
-> **Unsigned app:** MsgEater is free (GPL) and is neither signed nor notarized
-> by Apple (the Developer Program costs USD 99/year). macOS will block it the
-> first time with an unidentified-developer warning. To open it:
->
-> - **Option A:** right-click the app → **Open** → confirm **Open** in the
->   dialog. Only needed the first time.
-> - **Option B (Terminal):** remove the quarantine attribute and open it
->   normally:
->
->   ```bash
->   xattr -dr com.apple.quarantine "/Applications/MsgEater.app"
->   ```
->
-> This is **not inherently harmless**: `xattr -dr com.apple.quarantine`
-> disables part of Gatekeeper's normal flow for that app, and only makes sense
-> as a workaround while there is no real signing/notarization. The code is open
-> and auditable, and you can verify the binary with the steps above before
-> applying it — but that is the accurate statement, not "it doesn't compromise
-> security". This note will be removed once signing and notarization exist
-> (see [Security & Trust](#security--trust)).
-
-## Security & Trust
-
-> Security should be verifiable, not assumed.
-
-MsgEater is built to open potentially hostile email, so the chain from source
-code to the binary you run is designed so a third party can check it — not so
-you take the author's word for it:
-
-| Control | What it provides |
-| --- | --- |
-| **Open source (GPL-3.0)** | All code, including build and CI, is auditable |
-| **100% offline, no telemetry** | Network blocking at the session layer (NFR-03), covered by an e2e test |
-| **CI on every commit** | Lint, typecheck, unit and e2e tests, `npm audit` for production deps |
-| **[CodeQL](https://github.com/oscarhenriquezg/msgeater/security/code-scanning)** | GitHub's official static analysis (SAST) over the TS/JS code |
-| **Dependabot + Dependency Review** | Dependencies watched both once installed and when a PR adds a new one |
-| **[OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/oscarhenriquezg/msgeater)** | Independent assessment of the repository's security practices |
-| **[OpenSSF Best Practices](https://www.bestpractices.dev/projects/14357)** | *Passing* badge: meets the OpenSSF set of good development practices (process, testing, vulnerability reporting, documentation) |
-| **SHA-256 (`SHA256SUMS`)** | Every release lets you check the downloaded file is *byte for byte* the published one |
-| **SBOM (SPDX)** | Signed inventory of what each release depends on, with versions |
-| **GitHub Artifact Attestations** | Cryptographic proof (Sigstore) that the binary came from this repo and this commit — not from a third party |
-| **VirusTotal scan** | **0 malicious / 0 suspicious** out of 75 engines on v0.8.0 (latest scanned version) — [see report](https://www.virustotal.com/gui/file/7aad4bc40c02a7b009fef477c46f9e35b36c8b4ec5a8a1eecaf0950d0d296262) · [all 5 installers + how to check it yourself](docs/VERIFY-RELEASE.md) |
-
-None of these controls on its own — not even all of them together — means
-"100% secure"; each one demonstrates something specific and verifiable. What
-each one proves is detailed in
-**[docs/VERIFY-RELEASE.md](docs/VERIFY-RELEASE.md)**, and the runtime
-protection model (sandbox, sanitization, network blocking) is in
-**[SECURITY.en.md](SECURITY.en.md)**.
-
-## Known limitations (by design)
-
-| | |
-|---|---|
-| Approximate RTF→HTML | If the message only carries pure RTF (no native or encapsulated HTML), the conversion is an approximation. |
-| Reconstructed EML | The EML is generated from MAPI properties; it is not byte-equivalent to the original SMTP message. |
-| Remote images | Blocked by default (placeholder); loadable with one click after a tracking warning. Embedded ones are displayed. |
-| PNG ≤ 20,000 px | For longer emails, the app offers to truncate or suggests PDF instead. |
-| Unsupported types | Calendar invites, contacts and tasks are reported as unsupported; encrypted S/MIME cannot be displayed; signatures are flagged but not verified. |
+The [v0.8.0 installers](https://github.com/oscarhenriquezg/msgeater/releases/tag/v0.8.0) contain the original viewer. The [installation script](scripts/install.sh) downloads the latest stable release and has no edition selector. On macOS the script also removes the app's quarantine attribute. To check the file before installing it, follow the [release verification guide](docs/VERIFY-RELEASE.md).
 
 ## Usage
 
-Full external-interface reference — command-line invocation, accepted inputs,
-every action and keyboard shortcut, and the output schema of each export
-format — is in **[docs/USER-GUIDE.md](docs/USER-GUIDE.md)**.
+### Light · read an email attached to a support ticket
+
+1. Drop the file into the viewer or click **Choose file**.
+2. If the text is hard to read, use **Reader**. Switch to **Original layout** to check the placement of a table or image.
+3. Inspect destinations with **View links**. If you need an external image, click **Choose images** and then **Load selected**. Closing or switching messages resets permissions.
+
+### Full · review a folder of emails
+
+1. Click **Review batch**, then **Choose files** or **Open folder**. The viewer skips subfolders. If a file fails, it records the error and moves on.
+2. Filter by severity, signals, attachments or errors. Open a subject and click **Headers**. Search for `Received` to see the delivery hops. Some MSG files lack transport headers.
+3. Press `Esc` to close the headers and return to **Review batch**. **Save batch as JSON** includes all processed messages, even when a filter is active. The report includes file names, subjects and senders. It omits message bodies and attachment contents.
+
+Full displays authentication results reported by mail servers in the message. It does not recheck signatures or query DNS. A single result cannot establish whether an email is legitimate.
+
+![Message view with the export menu available in Full](assets/screenshots/main-window.png)
+
+To analyze multiple files without a window, use the [Full command-line analyzer](docs/USER-GUIDE.md#11-analizador-de-línea-de-comandos-sin-ventana). With `msgeater` on your `PATH`, run this command to generate a report.
+
+```bash
+msgeater --analyze --json message.msg notice.eml > report.json
+```
+
+Exit codes are `0` when no signals were detected, `1` when at least one signal was found and `2` for analysis errors.
+
+See the [edition guide](docs/EDICIONES.md) and the [Full reference for actions, shortcuts and file formats](docs/USER-GUIDE.md), both in Spanish. When exporting an MSG to EML, Full reconstructs the message from its MAPI properties. To keep the original file, use **Save as** and select the original format.
+
+<a id="security--trust"></a>
+
+## Security and verification
+
+| Control | What you can check |
+|---|---|
+| [CI](https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml) | Unit and interface tests, production dependency audits and packaging on Linux and macOS |
+| [CodeQL](https://github.com/oscarhenriquezg/msgeater/security/code-scanning), Dependabot and Dependency Review | Static analysis and dependency checks |
+| [Release verification](docs/VERIFY-RELEASE.md) | SHA-256 checksums, an SPDX dependency inventory and binary provenance via GitHub Artifact Attestations |
+| **VirusTotal scan** | **0 malicious / 0 suspicious** out of 75 engines on v0.8.0 (latest scanned version) — [see report](https://www.virustotal.com/gui/file/7aad4bc40c02a7b009fef477c46f9e35b36c8b4ec5a8a1eecaf0950d0d296262) · [How to check](docs/VERIFY-RELEASE.md#5-consultar-el-escaneo-de-virustotal-opcional-señal-adicional) |
+
+The VirusTotal result applies to the installers for the specified release. It does not cover later Light or Full builds or the emails you open. See the [security model](docs/SECURITY-ARCHITECTURE.md) for details and limitations.
 
 ## Development
 
+From the repository root, use a compatible version of Node.js 22.12 or later and npm to install dependencies and generate synthetic test messages.
+
 ```bash
-npm install
-npm run fixtures      # generates the synthetic .msg test corpus
-npm run dev           # start with hot reload
-npm test              # unit tests (parser, EML, adversarial corpus)
-npm run test:coverage # unit tests with a coverage report
-npm run build && npx playwright test   # E2E over the built app
-npm run build:linux   # AppImage/deb/rpm into release/
-npm run build:mac     # dmg/zip (requires macOS)
+npm ci
+npm run fixtures
 ```
 
-To test with real email, copy `.msg` files into `tests/fixtures/real/`
-(a git-ignored directory): the suite picks them up automatically and
-`npx vite-node scripts/report-real.ts` produces a parsing report.
+| Task | Light | Full |
+|---|---|---|
+| Run in development | `npm run start:light` | `npm run dev` |
+| Build | `npm run build:light` | `npm run build:full` |
+| Package on Linux | `npm run build:light:linux` | `npm run build:linux` |
+| Package on macOS | `npm run build:light:mac` | `npm run build:mac` |
+| Build and verify the local signature on this Mac | `npm run build:light:mac:local` | `npm run build:full:mac:local` |
+
+`npm run build:light` produces a portable viewer at `dist/MsgEater-Light.html` and a desktop app in `dist/light-app/`. Full builds into `out/`. Run its analyzer from the compiled code with `npm run analyze -- --json message.eml`.
+
+### Check both editions
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium --only-shell
+npm run test:e2e
+```
+
+Electron tests require a graphical session. On headless Linux use `xvfb-run -a npm run test:e2e`. Run `npm run test:coverage` for a coverage report.
 
 ### Architecture
 
-Electron + TypeScript. Parsing (`@kenjiuno/msgreader` behind a custom adapter)
-happens in a worker thread of the main process; the renderer receives a
-serialized document with already-sanitized HTML and displays the body in a
-sandboxed iframe with no script execution. Network blocking, native dialogs and
-disk writes live exclusively in main. Full specification (in Spanish) in
-[SRS-visor-msg-v0.2.md](SRS-visor-msg-v0.2.md).
+Both desktop apps use Electron and TypeScript. They share the MSG reader, RTF conversion and HTML filtering with DOMPurify. Light processes messages in a Web Worker and uses PostalMime for EML and EMLX. Full uses mailparser in Node.js and a separate worker thread for batch review.
 
 ## Contributing
 
-Contributions are welcome, in English or Spanish. **Bugs and feature requests**
-go to [Issues](https://github.com/oscarhenriquezg/msgeater/issues); **security
-vulnerabilities do not** — those follow the private procedure in
-[SECURITY.en.md](SECURITY.en.md).
-
-Before opening a pull request, read **[CONTRIBUTING.md](CONTRIBUTING.md)**: it
-covers the flow (fork → branch → PR against `main`, which is protected and
-requires checks to pass), the lint/typecheck/test requirements, and the policy
-that every functional change comes with its tests.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes. Report bugs or suggest features in [Issues](https://github.com/oscarhenriquezg/msgeater/issues) in English or Spanish. Use synthetic or anonymized messages. To report a vulnerability privately, follow [SECURITY.en.md](SECURITY.en.md).
 
 ## License
 
-© 2026 Oscar Henríquez. Released under the **GNU General Public License v3.0
-(or later)**. Full text in [LICENSE.md](LICENSE.md).
-
-Security policy and vulnerability reporting: [SECURITY.en.md](SECURITY.en.md).
+© 2026 Oscar Henríquez. [GNU General Public License v3.0 or later](LICENSE.md).
 
 ### Third-party software
 
-MsgEater uses the following open-source libraries. All of their licenses are
-GPL-3.0 compatible. Each keeps its original license and copyright.
+These are the main libraries used by MsgEater. Each retains its license and copyright.
 
 | Dependency | Use | License |
 | --- | --- | --- |
@@ -287,12 +191,11 @@ GPL-3.0 compatible. Each keeps its original license and copyright.
 | [@kenjiuno/msgreader](https://github.com/HiraokaHyperTools/msgreader) | Reading `.msg` files (CFBF/MAPI) | Apache-2.0 |
 | [@kenjiuno/decompressrtf](https://github.com/HiraokaHyperTools/decompressRTF) | Decompressing compressed RTF | BSD-2-Clause |
 | [rtf-stream-parser](https://github.com/mazira/rtf-stream-parser) | HTML/RTF de-encapsulation | MIT |
-| [mailparser](https://github.com/nodemailer/mailparser) | Reading `.eml`/`.emlx` files (MIME) | MIT |
+| [PostalMime](https://github.com/postalsys/postal-mime) | EML and EMLX parsing in Light | MIT-0 |
+| [ipaddr.js](https://github.com/whitequark/ipaddr.js) | IP address checks for remote images in Light | MIT |
+| [mailparser](https://github.com/nodemailer/mailparser) | EML and EMLX parsing in Full | MIT |
 | [DOMPurify](https://github.com/cure53/DOMPurify) | Sanitizing the email's HTML | MPL-2.0 OR Apache-2.0 |
 | [jsdom](https://github.com/jsdom/jsdom) | DOM for DOMPurify in the main process | MIT |
 | [iconv-lite](https://github.com/ashtuchkin/iconv-lite) | Decoding legacy character sets | MIT |
 | [archiver](https://github.com/archiverjs/node-archiver) | Generating ZIP exports | MIT |
 | [Lucide](https://lucide.dev) (`lucide-static`) | UI icons (inlined at build time) | ISC |
-
-> The complete license list for the whole dependency chain — including dev
-> dependencies — can be generated with `npx license-checker --production`.

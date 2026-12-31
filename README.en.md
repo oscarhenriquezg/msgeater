@@ -180,7 +180,7 @@ you take the author's word for it:
 | **SHA-256 (`SHA256SUMS`)** | Every release lets you check the downloaded file is *byte for byte* the published one |
 | **SBOM (SPDX)** | Signed inventory of what each release depends on, with versions |
 | **GitHub Artifact Attestations** | Cryptographic proof (Sigstore) that the binary came from this repo and this commit — not from a third party |
-| **VirusTotal scan** | **0 malicious / 0 suspicious** out of 75 engines on v0.8.0 (latest scanned version) — [see report](https://www.virustotal.com/gui/file/7aad4bc40c02a7b009fef477c46f9e35b36c8b4ec5a8a1eecaf0950d0d296262) · [all 5 installers + how to check it yourself](docs/VERIFY-RELEASE.md) |
+| **VirusTotal scan** | **1 malicious / 0 suspicious** out of 74 engines on v0.10.0 (latest scanned version) — [see report](https://www.virustotal.com/gui/file/9fb5be632302ae0ac1747107994551b7e4da8e6c51ec8e39423c8070040a883f) · [all 5 installers + how to check it yourself](docs/VERIFY-RELEASE.md) |
 
 None of these controls on its own — not even all of them together — means
 "100% secure"; each one demonstrates something specific and verifiable. What

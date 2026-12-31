@@ -73,6 +73,27 @@ describe('salida a un terminal con contenido hostil', () => {
 });
 
 describe('salida JSON', () => {
+  it('omite la carpeta incluso en el diagnóstico de una apertura fallida', async () => {
+    const missing = fixture('no-existe.eml');
+    const result = await cli('--json', missing);
+    expect(result.code).toBe(2);
+    expect(result.err).toContain('no-existe.eml');
+    expect(result.err).not.toContain(FIXTURES);
+    expect((await cli('--json', '--include-path', missing)).err).toContain(missing);
+  });
+
+  it('detecta el enlace engañoso y omite la ruta salvo petición expresa', async () => {
+    const path = fixture('phishing-link.msg');
+    const result = await cli('--json', path);
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.out)).toMatchObject([{
+      file: 'phishing-link.msg',
+      signals: [{ kind: 'link-mismatch', detail: 'paypal.com → evil-phish.example' }]
+    }]);
+    expect(result.out).not.toContain(FIXTURES);
+    expect(JSON.parse((await cli('--json', '--include-path', path)).out)[0].file).toBe(path);
+  });
+
   it('es un array con el análisis de cada archivo, sin el cuerpo del mensaje', async () => {
     const { out } = await cli(
       '--json',

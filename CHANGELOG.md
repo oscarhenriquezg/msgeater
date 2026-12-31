@@ -2,6 +2,39 @@
 
 Todos los cambios notables de este proyecto se documentan en este archivo.
 
+## [0.9.0] - 2026-12-31
+
+### Añadido
+
+- Full permite revisar hasta 5.000 mensajes por lote, filtrar señales y errores,
+  buscar cabeceras y guardar un resumen JSON sin rutas locales ni cuerpos.
+- Light abre un mensaje de hasta 50 MiB. Permite inspeccionar enlaces y elegir
+  qué imágenes remotas cargar en el escritorio. El HTML portátil funciona sin instalación.
+- El instalador en una línea admite ambas ediciones, verifica el SHA-256,
+  permite previsualizar el paquete con `--dry-run` y admite paquetes locales
+  con `--from`. Los ZIP y DMG de macOS son universales.
+
+### Corregido
+
+- **Guardar todos** conserva los archivos que ya existen y numera los duplicados.
+- Al fallar la apertura de un mensaje se descarta el anterior, incluidos los
+  accesos desde el menú nativo. Una lectura tardía tampoco sustituye una más reciente.
+- El visor, el informe por lotes y la consola identifican los enlaces cuyo
+  texto anuncia un dominio distinto del destino mediante `link-mismatch`.
+- La exportación EML desde Apple Mail extrae el mensaje MIME exacto.
+  El ZIP conserva el original con la extensión `.emlx`.
+- En Linux, AppImage permite obtener JSON válido con
+  `--appimage-extract-and-run --analyze --json` en entornos sin FUSE.
+
+### Cambios de compatibilidad
+
+- JSON y ZIP omiten `sourcePath` por defecto. Para incluirlo, activa
+  **Incluir ruta local en JSON y ZIP** en el menú Exportar. En consola,
+  `--json` devuelve solo el nombre en `file`. Usa `--include-path`
+  si tu integración utiliza la ruta completa.
+- Ambos escritorios limitan las imágenes solicitadas a HTTPS público, 5 MiB
+  y 12 segundos por imagen, sin cookies ni redirecciones.
+
 ## [0.8.0] - 2026-08-31
 
 ### Añadido

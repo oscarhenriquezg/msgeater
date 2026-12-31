@@ -13,7 +13,7 @@ run(resolve('node_modules/.bin/electron-vite'), ['build']);
 run(resolve('node_modules/.bin/electron-builder'), [
   '--config', 'electron-builder.yml', '-c.directories.output=release/full-local', '--mac', '--dir', apple ? '--arm64' : '--x64',
   '--publish', 'never', '-c.mac.identity=-', '-c.mac.hardenedRuntime=false',
-  '-c.mac.notarize=false', '-c.mac.bundleVersion=0.8.2', '-c.mac.bundleShortVersion=0.8.0'
+  '-c.mac.notarize=false'
 ]);
 if (!existsSync(resolve(app, 'Contents/_CodeSignature/CodeResources'))) {
   throw new Error('Falta la firma del paquete. No se completó la compilación local.');

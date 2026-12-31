@@ -1,14 +1,14 @@
 import PostalMime, { type Address } from 'postal-mime';
 import type { LoadResult, MsgRecipient } from '@shared/types';
-import { bestSmtpAddress } from './address';
-import { isCfbf, looksLikeEml, emlxToEml } from './detect';
+import { bestSmtpAddress, displayName } from './address';
+import { isCfbf, emlBytes } from './detect';
 import { MsgAdapter } from './MsgAdapter';
 import { plainTextToHtml } from './rtf';
 import { MAX_ATTACHMENTS, MAX_INLINE_IMAGE_BYTES, MAX_TOTAL_INLINE_BYTES } from './limits';
 
 function addresses(list: Address[] = [], type: MsgRecipient['type']): MsgRecipient[] {
   return list.flatMap(a => a.group ?? [a]).map(a => ({
-    name: a.name, email: bestSmtpAddress(a.address), type
+    name: displayName(a.name), email: bestSmtpAddress(a.address), type
   }));
 }
 
@@ -16,7 +16,7 @@ function addresses(list: Address[] = [], type: MsgRecipient['type']): MsgRecipie
 export async function readLight(bytes: ArrayBuffer): Promise<LoadResult> {
   const input = Buffer.from(bytes);
   if (isCfbf(input)) return MsgAdapter.parse(input, '', true);
-  const eml = looksLikeEml(input) ? input : emlxToEml(input);
+  const eml = emlBytes(input);
   if (!eml) return { ok: false, error: { code: 'not-cfbf' } };
 
   const mail = await PostalMime.parse(eml, { forceRfc822Attachments: true });

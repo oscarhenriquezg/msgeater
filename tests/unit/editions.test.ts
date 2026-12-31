@@ -36,6 +36,12 @@ describe('MsgEater Light', () => {
 });
 
 describe('MsgEater Full', () => {
+  it('cuenta el enlace engañoso del visor en el resumen del lote', async () => {
+    expect(await summarize(fixture('phishing-link.msg'))).toMatchObject({
+      signals: 1, kinds: ['link-mismatch']
+    });
+  });
+
   it('conserva campos plegados y repetidos en orden', () => {
     const raw = 'Received: from a\r\n by b\r\nSubject: X\r\nReceived: from c';
     expect(filterHeaders(raw, 'RECEIVED')).toBe('Received: from a\r\n by b\r\nReceived: from c');

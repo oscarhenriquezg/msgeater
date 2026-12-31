@@ -1,110 +1,110 @@
 #!/usr/bin/env bash
-# Instalador de MsgEater para Linux y macOS.
-# Uso:  bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)"
-#
-# Linux : detecta la familia de la distro e instala el paquete nativo
-#         correspondiente (.deb en Debian/Ubuntu/Mint…, .rpm en
-#         Fedora/RHEL/openSUSE…) con el gestor de paquetes del sistema
-#         (requiere sudo). Si no reconoce ninguna de las dos familias, cae al
-#         AppImage (~/.local/bin, sin root, con entrada de menú propia).
-# macOS : descarga el .zip universal (arm64 + Intel), descomprime "MsgEater.app"
-#         en ~/Applications y le quita la cuarentena (la app no está firmada).
-#
-# Si ya hay una instalación previa, este script la actualiza: si es del mismo
-# tipo (p. ej. .deb sobre .deb) deja que el gestor de paquetes / la simple
-# sobrescritura del binario apliquen solo el cambio necesario; si es de un
-# tipo distinto (p. ej. venías de AppImage y tu distro ahora resuelve a .deb)
-# ofrece limpiar la instalación anterior antes de poner la nueva, para no
-# terminar con dos entradas de MsgEater en el menú.
+# Uso clásico (Full):
+# bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)"
+# Light: añadir -- --light al comando anterior. También admite bash -s -- --light.
+# Compatible con Bash 3.2 de macOS, sin jq, Node ni credenciales de GitHub.
 set -euo pipefail
 
-REPO="oscarhenriquezg/msgeater"
-API="https://api.github.com/repos/${REPO}/releases/latest"
+releases='https://github.com/oscarhenriquezg/msgeater/releases'
+edition=full
+source_dir=''
+dry_run=false
+force_appimage=false
+work=''
+stage=''
+destination=''
+installed=false
 
-info() { printf '\033[1;34m==>\033[0m %s\n' "$1"; }
-ok()   { printf '\033[1;32m%s\033[0m\n' "$1"; }
-warn() { printf '\033[1;33m%s\033[0m\n' "$1"; }
-err()  { printf '\033[1;31mError:\033[0m %s\n' "$1" >&2; exit 1; }
+info() { printf '==> %s\n' "$1"; }
+warn() { printf 'Aviso: %s\n' "$1" >&2; }
+err() { printf 'Error: %s\n' "$1" >&2; exit 1; }
 
-command -v curl >/dev/null 2>&1 || err "curl no está instalado."
-
-# --- Detección de SO y arquitectura (patrón estilo Homebrew) ----------------
-arch="$(uname -m)"
-case "$(uname)" in
-  Linux)  OS=linux ;;
-  Darwin) OS=macos ;;
-  *)      err "Solo se soporta Linux y macOS." ;;
-esac
-
-# Resuelve la URL de descarga del asset cuyo nombre casa con el patrón regex $1.
-asset_url() {
-  local pat="$1" url
-  url="$(curl -fsSL "$API" | grep -oE "https://[^\"]*${pat}")" || true
-  [ -n "$url" ] || err "No se encontró un asset que case con '${pat}' en el último release."
-  printf '%s\n' "$url"
+usage() {
+  cat <<'EOF'
+Uso: bash scripts/install.sh [--full | --light] [--appimage] [--dry-run] [--from CARPETA]
+  --full       Instalar o actualizar MsgEater Full (opción predeterminada).
+  --light      Instalar o actualizar MsgEater Light por separado.
+  --appimage   Usar la variante portátil en Linux sin instalar paquetes del sistema.
+  --dry-run    Mostrar el paquete seleccionado sin descargarlo ni instalarlo.
+  --from DIR   Leer SHA256SUMS y los paquetes de una carpeta local de confianza.
+EOF
 }
 
-# Confirmación interactiva (prompt en /dev/tty, porque en `curl | bash` el
-# stdin es el propio script). Sin tty: no se asume consentimiento (default no).
-confirm() {
-  local prompt="$1" ans=''
-  if { exec 3</dev/tty; } 2>/dev/null; then
-    printf '%s [s/N] ' "$prompt"
-    read -r ans <&3 || ans=''
-    exec 3<&-
-    case "$ans" in s|S|y|Y) return 0 ;; *) return 1 ;; esac
+# El trap usa variables globales también después de salir de install_macos.
+cleanup() {
+  local status=$?
+  trap - EXIT
+  if [ -n "$stage" ] && [ -d "$stage" ]; then
+    if [ -d "$stage/previous.app" ] && ! "$installed"; then
+      if [ -e "$destination" ] || ! mv "$stage/previous.app" "$destination"; then
+        warn "Conserva la instalación anterior en $stage/previous.app"
+        stage=''
+      fi
+    fi
+    if [ -n "$stage" ]; then rm -R -- "$stage"; fi
   fi
-  return 1
+  if [ -n "$work" ] && [ -d "$work" ]; then rm -R -- "$work"; fi
+  exit "$status"
 }
 
-# --- FUSE2: los AppImage necesitan libfuse.so.2 (FUSE 2, no FUSE 3) ----------
-has_fuse2() {
-  ldconfig -p 2>/dev/null | grep -q 'libfuse\.so\.2' && return 0
-  local p
-  for p in /usr/lib/libfuse.so.2 /usr/lib/*/libfuse.so.2 /lib/*/libfuse.so.2 /lib64/libfuse.so.2; do
-    [ -e "$p" ] && return 0
-  done
-  return 1
+# Resolver la edición por el nombre COMPLETO en el manifiesto publicado.
+# La versión del nombre fija el tag de descarga aunque cambie latest entretanto.
+select_asset() {
+  local suffix pattern hash name extra
+  case "$family" in
+    deb) suffix='amd64[.]deb' ;;
+    rpm) suffix='x86_64[.]rpm' ;;
+    appimage) suffix='x86_64[.]AppImage' ;;
+    mac)
+      if [ "$edition" = light ]; then suffix='macOS-universal[.]zip'
+      else suffix='universal-mac[.]zip'; fi ;;
+  esac
+  pattern="^${prefix}-([0-9]+[.][0-9]+[.][0-9]+)-${suffix}$"
+  asset=''
+  while read -r hash name extra || [ -n "$hash" ]; do
+    name=${name#\*}
+    name=${name%$'\r'}
+    [[ "$name" =~ $pattern ]] || continue
+    version=${BASH_REMATCH[1]}
+    [ -z "$asset" ] || err "Hay más de un paquete para $product ($family) en SHA256SUMS."
+    [[ "$hash" =~ ^[a-fA-F0-9]{64}$ ]] && [ -z "$extra" ] || err "Entrada inválida en SHA256SUMS para $name."
+    asset=$name
+    expected=$(printf '%s' "$hash" | tr 'A-F' 'a-f')
+  done < "$work/SHA256SUMS"
+  [ -n "$asset" ] || err "La publicación no contiene $product ($family). Consulta $releases."
 }
 
-# Comando de instalación de FUSE2 según el gestor de paquetes de la distro.
-fuse2_install_cmd() {
-  if command -v apt-get >/dev/null 2>&1; then
-    # Ubuntu 24.04+ renombró el paquete a libfuse2t64.
-    echo 'sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64'
-  elif command -v dnf >/dev/null 2>&1; then
-    echo 'sudo dnf install -y fuse fuse-libs'
-  elif command -v pacman >/dev/null 2>&1; then
-    echo 'sudo pacman -S --needed --noconfirm fuse2'
-  elif command -v zypper >/dev/null 2>&1; then
-    echo 'sudo zypper install -y libfuse2'
-  fi
+download() {
+  curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 \
+    --connect-timeout 20 --max-time 900 -o "$2" "$1" || err "No se pudo descargar $1."
 }
 
-# Si falta FUSE2, lo ofrece (prompt en /dev/tty, porque en `curl | bash` el
-# stdin es el propio script). Sin tty o sin gestor conocido: muestra el comando.
-ensure_fuse2() {
-  local appimage="$1"
-  has_fuse2 && return 0
-  local cmd; cmd="$(fuse2_install_cmd)"
-  info "FUSE2 (libfuse.so.2) no está instalado; los AppImage lo necesitan para arrancar."
-  if [ -z "$cmd" ]; then
-    echo "  Instálalo con tu gestor (paquete libfuse2 / fuse-libs / fuse2),"
-    echo "  o ejecuta sin FUSE:  ${appimage} --appimage-extract-and-run"
-    return 0
-  fi
-  if confirm "  ¿Instalarlo ahora? Se ejecutará (pedirá tu contraseña de sudo):
-    ${cmd}"; then
-    if eval "$cmd"; then ok "✓ FUSE2 instalado."
-    else echo "  No se pudo instalar. Hazlo a mano, o usa: ${appimage} --appimage-extract-and-run"; fi
+verify_package() {
+  local digest
+  if command -v sha256sum >/dev/null 2>&1; then
+    digest=$(sha256sum < "$package")
+  elif command -v shasum >/dev/null 2>&1; then
+    digest=$(shasum -a 256 < "$package")
   else
-    echo "  Saltado. Para instalarlo luego:  $cmd"
-    echo "  (o ejecuta sin FUSE:  ${appimage} --appimage-extract-and-run)"
+    err 'Hace falta sha256sum o shasum para verificar la descarga.'
   fi
+  [ "${digest%% *}" = "$expected" ] || err "El SHA-256 de $asset no coincide. Se cancela la instalación."
+  info "SHA-256 verificado para $asset"
 }
 
-# --- Familia de paquete Linux, según la distro (deb / rpm / appimage) -------
+confirm() {
+  local answer=''
+  if { exec 3</dev/tty; } 2>/dev/null; then
+    printf '%s [s/N] ' "$1" >/dev/tty
+    read -r answer <&3 || answer=''
+    exec 3<&-
+    case "$answer" in s|S|y|Y) return 0 ;; esac
+  fi
+  return 1
+}
+
 linux_pkg_family() {
+  if "$force_appimage"; then echo appimage; return; fi
   if [ -r /etc/os-release ]; then
     # shellcheck disable=SC1091
     . /etc/os-release
@@ -113,177 +113,180 @@ linux_pkg_family() {
       *' rhel '*|*' fedora '*|*' suse '*) echo rpm; return ;;
     esac
   fi
-  # Sin /etc/os-release (o distro no reconocida): usa el gestor presente.
-  command -v dpkg >/dev/null 2>&1 && { echo deb; return; }
-  command -v rpm  >/dev/null 2>&1 && { echo rpm; return; }
-  echo appimage
+  if command -v dpkg >/dev/null 2>&1; then echo deb
+  elif command -v rpm >/dev/null 2>&1; then echo rpm
+  else echo appimage; fi
 }
 
-# --- Detección de instalaciones previas (Linux) -----------------------------
-# Imprime, una por línea, cada método de instalación previa detectado.
-detect_linux_installed() {
-  dpkg -s msgeater >/dev/null 2>&1 && echo deb
-  rpm -q msgeater >/dev/null 2>&1 && echo rpm
-  [ -e "${HOME}/.local/bin/MsgEater.AppImage" ] && echo appimage
-  return 0
-}
-
-remove_appimage_install() {
-  local bin_dir="${HOME}/.local/bin" apps_dir="${HOME}/.local/share/applications"
-  rm -f "${bin_dir}/MsgEater.AppImage" "${apps_dir}/msgeater.desktop"
-  update-desktop-database "$apps_dir" >/dev/null 2>&1 || true
-}
-
-remove_deb_install() {
-  if command -v apt-get >/dev/null 2>&1; then sudo apt-get remove -y msgeater
-  else sudo dpkg -r msgeater
+# Sólo de la edición elegida. Si la actualización falla se conserva la anterior.
+reconcile_linux() {
+  if [ "$family" != appimage ] && [ -f "$appimage" ] &&
+      confirm "¿Retirar el AppImage anterior de $product para evitar duplicados?"; then
+    rm -- "$appimage"
+    if [ -f "$desktop" ]; then rm -- "$desktop"; fi
+    update-desktop-database "$(dirname "$desktop")" >/dev/null 2>&1 || true
+  fi
+  if [ "$family" != deb ] && dpkg -s "$package_id" >/dev/null 2>&1 &&
+      confirm "¿Retirar el paquete DEB anterior de $product?"; then
+    sudo dpkg -r "$package_id"
+  fi
+  if [ "$family" != rpm ] && rpm -q "$package_id" >/dev/null 2>&1 &&
+      confirm "¿Retirar el paquete RPM anterior de $product?"; then
+    sudo rpm -e "$package_id"
   fi
 }
 
-remove_rpm_install() {
-  if command -v dnf >/dev/null 2>&1; then sudo dnf remove -y msgeater
-  elif command -v yum >/dev/null 2>&1; then sudo yum remove -y msgeater
-  elif command -v zypper >/dev/null 2>&1; then sudo zypper remove -y msgeater
-  else sudo rpm -e msgeater
-  fi
-}
-
-# Si hay instalaciones previas de un método distinto al elegido, ofrece
-# limpiarlas primero para no terminar con dos MsgEater en el menú. La del
-# mismo método no se toca aquí: el propio instalador del paquete (o la
-# sobrescritura del AppImage) se encarga de actualizarla en su sitio.
-reconcile_previous_installs() {
-  local target="$1" m
-  local -a installed=()
-  while IFS= read -r m; do installed+=("$m"); done < <(detect_linux_installed)
-  [ "${#installed[@]}" -eq 0 ] && return 0
-
-  info "Instalación previa detectada (${installed[*]}). Actualizando a la última versión…"
-  for m in "${installed[@]}"; do
-    [ "$m" = "$target" ] && continue
-    if confirm "  Instalación previa vía '${m}' distinta de la elegida ('${target}'). ¿Eliminarla para evitar duplicados?"; then
-      case "$m" in
-        deb) remove_deb_install ;;
-        rpm) remove_rpm_install ;;
-        appimage) remove_appimage_install ;;
-      esac
-      ok "  ✓ Instalación previa (${m}) eliminada."
-    else
-      warn "  Se deja intacta; podrías terminar con dos entradas de MsgEater en el menú."
-    fi
+can_mount_appimage() {
+  [ -r /dev/fuse ] && [ -w /dev/fuse ] || return 1
+  # El runtime de 0.9.0 ya incluye las bibliotecas necesarias.
+  if [ "$version" != 0.8.0 ]; then return 0; fi
+  local lib
+  for lib in /usr/lib/libfuse.so.2 /usr/lib/*/libfuse.so.2 /lib/*/libfuse.so.2 /lib64/libfuse.so.2 /usr/lib64/libfuse.so.2; do
+    if [ -f "$lib" ]; then return 0; fi
   done
-}
-
-install_deb() {
-  local url tmp
-  url="$(asset_url 'amd64\.deb')"
-  info "Descargando: ${url##*/}"
-  tmp="$(mktemp -d)"
-  curl -fL "$url" -o "${tmp}/msgeater.deb"
-  info "Instalando el paquete .deb (pedirá tu contraseña de sudo)…"
-  if command -v apt-get >/dev/null 2>&1; then
-    sudo apt-get install -y "${tmp}/msgeater.deb"
-  else
-    sudo dpkg -i "${tmp}/msgeater.deb" || sudo apt-get install -f -y
-  fi
-  rm -rf "$tmp"
-  ok "✓ MsgEater instalado (.deb)."
-  echo "  Lánzalo desde el menú de aplicaciones, o con: msgeater"
-}
-
-install_rpm() {
-  local url tmp
-  url="$(asset_url 'x86_64\.rpm')"
-  info "Descargando: ${url##*/}"
-  tmp="$(mktemp -d)"
-  curl -fL "$url" -o "${tmp}/msgeater.rpm"
-  info "Instalando el paquete .rpm (pedirá tu contraseña de sudo)…"
-  if command -v dnf >/dev/null 2>&1; then
-    sudo dnf install -y "${tmp}/msgeater.rpm"
-  elif command -v yum >/dev/null 2>&1; then
-    sudo yum install -y "${tmp}/msgeater.rpm"
-  elif command -v zypper >/dev/null 2>&1; then
-    sudo zypper install -y "${tmp}/msgeater.rpm"
-  else
-    sudo rpm -Uvh "${tmp}/msgeater.rpm"
-  fi
-  rm -rf "$tmp"
-  ok "✓ MsgEater instalado (.rpm)."
-  echo "  Lánzalo desde el menú de aplicaciones, o con: msgeater"
+  return 1
 }
 
 install_appimage() {
-  local bin_dir="${HOME}/.local/bin" apps_dir="${HOME}/.local/share/applications"
-  local target="${bin_dir}/MsgEater.AppImage" url
-  url="$(asset_url 'x86_64\.AppImage')"
-
-  info "Descargando: ${url##*/}"
+  local bin_dir apps_dir options=''
+  bin_dir=$(dirname "$appimage")
+  apps_dir=$(dirname "$desktop")
   mkdir -p "$bin_dir" "$apps_dir"
-  curl -fL "$url" -o "$target"
-  chmod +x "$target"
-
-  info "Creando entrada en el menú de aplicaciones…"
-  cat > "${apps_dir}/msgeater.desktop" <<EOF
+  [ ! -d "$appimage" ] && [ ! -d "$desktop" ] || err 'El destino ya existe como directorio.'
+  stage=$(mktemp -d "$bin_dir/.msgeater.XXXXXXXX")
+  cp "$package" "$stage/app"
+  chmod 755 "$stage/app"
+  if ! can_mount_appimage; then
+    warn 'FUSE no está disponible. El acceso del menú usará --appimage-extract-and-run.'
+    options=' --appimage-extract-and-run'
+  fi
+  cat > "$stage/entry" <<EOF
 [Desktop Entry]
 Type=Application
-Name=MsgEater
-Exec=${target} %f
-Icon=msgeater
-MimeType=application/vnd.ms-outlook;
+Name=$product
+Exec="$appimage"$options %f
+Icon=$package_id
+MimeType=application/vnd.ms-outlook;message/rfc822;application/x-emlx;
 Categories=Office;
 Terminal=false
 EOF
+  mv -f "$stage/app" "$appimage"
+  mv -f "$stage/entry" "$desktop"
   update-desktop-database "$apps_dir" >/dev/null 2>&1 || true
-
-  # Comprobar FUSE2 (requisito de los AppImage) y ofrecer instalarlo si falta.
-  ensure_fuse2 "$target"
-
-  ok "✓ MsgEater instalado (AppImage)."
-  echo "  Ejecutable: ${target}"
-  case ":${PATH}:" in
-    *":${bin_dir}:"*) echo "  Lánzalo con: MsgEater.AppImage   (o desde el menú de apps)";;
-    *) echo "  Añade ~/.local/bin al PATH, o lánzalo con: ${target}";;
-  esac
+  info "Ejecutable en $appimage"
 }
 
 install_linux() {
-  [ "$arch" = "x86_64" ] || err "En Linux solo hay build x86_64 (detectado: ${arch})."
-
-  local target; target="$(linux_pkg_family)"
-  reconcile_previous_installs "$target"
-
-  case "$target" in
-    deb) install_deb ;;
-    rpm) install_rpm ;;
+  appimage="$HOME/.local/bin/$prefix.AppImage"
+  desktop="$HOME/.local/share/applications/$package_id.desktop"
+  case "$family" in
+    deb)
+      if command -v apt-get >/dev/null 2>&1; then sudo apt-get install -y "$package"
+      else sudo dpkg -i "$package"; fi ;;
+    rpm)
+      if command -v dnf >/dev/null 2>&1; then sudo dnf install -y "$package"
+      elif command -v yum >/dev/null 2>&1; then sudo yum install -y "$package"
+      elif command -v zypper >/dev/null 2>&1; then sudo zypper --non-interactive install "$package"
+      else sudo rpm -Uvh "$package"; fi ;;
     appimage) install_appimage ;;
   esac
+  if ! "$force_appimage"; then reconcile_linux; fi
 }
 
 install_macos() {
-  command -v unzip >/dev/null 2>&1 || err "unzip no está disponible."
-  local apps_dir="${HOME}/Applications" app="MsgEater.app" url tmp
-  url="$(asset_url 'mac\.zip')"   # .zip universal: sirve para arm64 e Intel
-
-  [ -d "${apps_dir}/${app}" ] && info "Instalación previa detectada en ${apps_dir}/${app}. Actualizando…"
-
-  info "Descargando: ${url##*/}"
-  tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' EXIT
-  curl -fL "$url" -o "${tmp}/app.zip"
-
-  info "Instalando en ${apps_dir}…"
-  mkdir -p "$apps_dir"
-  rm -rf "${apps_dir:?}/${app}"
-  unzip -q "${tmp}/app.zip" -d "$apps_dir"
-  # App sin firmar: quitar la cuarentena para que Gatekeeper no la bloquee.
-  xattr -dr com.apple.quarantine "${apps_dir}/${app}" 2>/dev/null || true
-
-  ok "✓ MsgEater instalado."
-  echo "  App: ${apps_dir}/${app}"
-  echo "  Ábrela desde Launchpad/Finder, o con: open \"${apps_dir}/${app}\""
+  local apps="$HOME/Applications" new plist bundle_id
+  bundle_id=io.github.oscarhenriquez.msgeater
+  if [ "$edition" = light ]; then bundle_id="$bundle_id.light"; fi
+  mkdir -p "$apps"
+  destination="$apps/$product.app"
+  stage=$(mktemp -d "$apps/.msgeater.XXXXXXXX")
+  new="$stage/new/$product.app"
+  ditto -x -k "$package" "$stage/new" || err 'No se pudo extraer el ZIP.'
+  plist="$new/Contents/Info.plist"
+  [ -x "$new/Contents/MacOS/$product" ] && [ ! -L "$new" ] &&
+    [ "$(plutil -extract CFBundleIdentifier raw "$plist")" = "$bundle_id" ] &&
+    [ "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$version" ] ||
+    err "El ZIP no contiene la aplicación $product $version esperada."
+  if [ "$version" != 0.8.0 ]; then
+    codesign --verify --deep --strict "$new" || err 'La firma de la aplicación no es válida.'
+  else
+    warn 'La versión anterior 0.8.0 se distribuyó sin firma de macOS.'
+  fi
+  if [ -e "$destination" ] || [ -L "$destination" ]; then
+    [ ! -L "$destination" ] &&
+      [ "$(plutil -extract CFBundleIdentifier raw "$destination/Contents/Info.plist")" = "$bundle_id" ] ||
+      err "Se conserva el destino desconocido en $destination."
+    mv "$destination" "$stage/previous.app"
+  fi
+  mv "$new" "$destination"
+  installed=true
+  info "Aplicación en $destination"
 }
 
-case "$OS" in
-  linux) install_linux ;;
-  macos) install_macos ;;
-esac
+main() {
+  local os arch
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --full|full) edition=full ;;
+      --light|light) edition=light ;;
+      --appimage) force_appimage=true ;;
+      --dry-run) dry_run=true ;;
+      --from)
+        [ "$#" -ge 2 ] && [ -d "$2" ] || err 'Indica la carpeta local después de --from.'
+        source_dir=$(cd -- "$2" && pwd)
+        shift ;;
+      -h|--help) usage; return ;;
+      *) err "Opción desconocida $1. Consulta --help." ;;
+    esac
+    shift
+  done
+
+  if [ "$edition" = light ]; then
+    prefix=MsgEater-Light; product='MsgEater Light'; package_id=msgeater-light
+  else
+    prefix=MsgEater; product=MsgEater; package_id=msgeater
+  fi
+  os=$(uname -s)
+  arch=$(uname -m)
+  case "$os/$arch" in
+    Darwin/arm64|Darwin/x86_64)
+      if "$force_appimage"; then err '--appimage solo funciona en Linux.'; fi
+      family=mac ;;
+    Linux/x86_64)
+      family=$(linux_pkg_family)
+      if [ "$edition" = light ] && [ "$family" = rpm ]; then
+        info 'Light se distribuye como AppImage en este sistema.'
+        family=appimage
+      fi ;;
+    *) err "Plataforma no compatible ($os/$arch). Usa Linux x86_64 o macOS Intel/Apple Silicon." ;;
+  esac
+
+  work=$(mktemp -d "${TMPDIR:-/tmp}/msgeater.XXXXXXXX")
+  trap cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  trap 'exit 129' HUP
+  if [ -n "$source_dir" ]; then
+    cp "$source_dir/SHA256SUMS" "$work/SHA256SUMS" || err 'No se encontró SHA256SUMS.'
+  else
+    command -v curl >/dev/null 2>&1 || err 'Instala curl para descargar MsgEater.'
+    download "$releases/latest/download/SHA256SUMS" "$work/SHA256SUMS"
+  fi
+  select_asset
+  if [ -n "$source_dir" ] && [ ! -f "$source_dir/$asset" ]; then
+    err "Falta $asset en la carpeta indicada."
+  fi
+  info "$os $arch · $asset"
+  if "$dry_run"; then info "SHA-256 esperado $expected"; return; fi
+  package="$work/$asset"
+  if [ -n "$source_dir" ]; then
+    cp "$source_dir/$asset" "$package" || err "No se pudo leer $asset."
+  else
+    download "$releases/download/v$version/$asset" "$package"
+  fi
+  verify_package
+  if [ "$family" = mac ]; then install_macos; else install_linux; fi
+  info "$product $version instalado."
+}
+
+main "$@"

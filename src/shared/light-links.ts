@@ -11,6 +11,7 @@ export function webUrl(raw: string): URL | null {
 
 const normalize = (value: string) => value.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
 
+/** Regla única en ambos visores, el informe del lote y la consola. */
 export function inspectLink(raw: string, text: string) {
   const url = webUrl(raw);
   if (!url) return null;
@@ -19,7 +20,9 @@ export function inspectLink(raw: string, text: string) {
   const shown = normalize(webUrl(label)?.hostname ??
     label.match(/\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b/i)?.[0] ?? '');
   const unicode = homographRisk(real);
-  return { url: url.href, real, shown, mismatch: !!shown && shown !== real,
+  const mismatch = !!shown && shown !== real &&
+    !real.endsWith('.' + shown) && !shown.endsWith('.' + real);
+  return { url: url.href, real, shown, mismatch,
     lookalike: unicode.risk ? unicode.decoded : '' };
 }
 

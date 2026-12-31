@@ -1,4 +1,4 @@
-# Release: al subir un tag v* se construyen y publican los instalables.
+# Al subir un tag v* se preparan los instalables en un borrador.
 name: Release
 
 on:
@@ -11,30 +11,37 @@ permissions:
 jobs:
   build-linux:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write # crear el release (draft) y subir sus assets
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
           cache: npm
+      - name: Comprobar que el tag corresponde a la versión del proyecto
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: shellcheck scripts/install.sh
+      - run: npm run lint
+      - run: npm run typecheck
       - run: npm run fixtures
       - run: npm test
       - run: npm run build
-      - run: npx electron-builder --linux --publish never
-      - run: npx electron-builder -c electron-builder.light.yml --linux --publish never
+      - run: npx playwright install chromium --only-shell
+      - run: xvfb-run -a npx playwright test
+      - run: npm run package:linux
       - name: Verificar tamaño (NFR-06 ≤150 MB)
         run: |
           for f in release/*.AppImage release/light/*.AppImage; do
             size=$(stat -c%s "$f")
             [ "$size" -le $((150 * 1024 * 1024)) ] || { echo "$f excede 150MB"; exit 1; }
           done
-      - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          draft: true
-          files: |
+          name: linux-packages
+          if-no-files-found: error
+          compression-level: 0
+          path: |
             dist/MsgEater-Light.html
             release/*.AppImage
             release/*.deb
@@ -44,44 +51,39 @@ jobs:
 
   build-macos:
     runs-on: macos-latest
-    permissions:
-      contents: write # crear el release (draft) y subir sus assets
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
           cache: npm
+      - name: Comprobar que el tag corresponde a la versión del proyecto
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       - run: npm ci
       - run: npm run fixtures
       - run: npm test
       - run: npm run build
-      # Sin firma: el dmg/zip se publica sin notarizar (Gatekeeper avisará).
-      # Para firmar: definir CSC_LINK / CSC_KEY_PASSWORD / APPLE_ID en secrets.
-      - run: npx electron-builder --mac --publish never
+      - run: npm run package:mac
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - run: npx electron-builder -c electron-builder.light.yml --mac --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          draft: true
-          files: |
+          name: macos-packages
+          if-no-files-found: error
+          compression-level: 0
+          path: |
             release/*.dmg
             release/*.zip
             release/light/*.dmg
             release/light/*.zip
 
-  # Metadatos de seguridad sobre los artefactos ya publicados (draft): un
-  # checksum y una procedencia firmada que un tercero puede verificar sin
-  # tener que confiar ciegamente en el autor. No reconstruye nada; opera
-  # sobre los binarios que build-linux/build-macos ya subieron.
+  # Un único borrador con ambas ediciones, creado tras verificar los paquetes.
   finalize:
     needs: [build-linux, build-macos]
     runs-on: ubuntu-latest
     permissions:
-      contents: write # descargar/subir assets del release (draft)
+      actions: read
+      contents: write # crear el borrador con los paquetes y la procedencia
       id-token: write # firmar la attestation (Sigstore/OIDC)
       attestations: write
     env:
@@ -89,13 +91,28 @@ jobs:
       REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
     steps:
-      - name: Descargar los artefactos ya publicados
-        run: gh release download "$TAG" --repo "$REPO" --dir dl
-
-      - name: Generar SHA256SUMS
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Reunir los paquetes de esta ejecución
         run: |
-          (cd dl && sha256sum -- * > ../SHA256SUMS)
-          cat SHA256SUMS
+          gh run download "$GITHUB_RUN_ID" --repo "$REPO" --name linux-packages
+          gh run download "$GITHUB_RUN_ID" --repo "$REPO" --name macos-packages --dir release
+          npm run release:stage
+          mv "release/${TAG#v}" dl
+          (cd dl && sha256sum -c SHA256SUMS)
+      - name: Comprobar el instalador de ambas ediciones y la consola sin FUSE
+        run: |
+          export HOME="$RUNNER_TEMP/install-test"
+          for edition in --full --light; do
+            bash dl/install.sh --from dl --appimage "$edition"
+          done
+          test -x "$HOME/.local/bin/MsgEater-Light.AppImage"
+          "$HOME/.local/bin/MsgEater.AppImage" --appimage-extract-and-run \
+            --analyze --json "$GITHUB_WORKSPACE/tests/fixtures/sample.emlx" > "$RUNNER_TEMP/analysis.json"
+          jq -e 'length == 1 and .[0].file == "sample.emlx"' "$RUNNER_TEMP/analysis.json"
 
       - name: Generar SBOM (SPDX, dependency graph nativo de GitHub)
         run: |
@@ -132,11 +149,11 @@ jobs:
           # -c: una attestation por línea, que es lo que significa la "l" de jsonl.
           jq -c '.dsseEnvelope' "$bundle" > "msgeater-${version}.intoto.jsonl"
 
-      - name: Adjuntar SHA256SUMS, SBOM y bundle de procedencia al release
+      - name: Crear el borrador con instaladores, SHA256SUMS, SBOM y procedencia
         run: |
           version="${TAG#v}"
-          gh release upload "$TAG" --repo "$REPO" \
-            SHA256SUMS \
+          gh release create "$TAG" --repo "$REPO" --draft --verify-tag --generate-notes \
+            dl/* \
             "msgeater-${version}.spdx.json" \
             "msgeater-${version}.sigstore.json" \
             "msgeater-${version}.intoto.jsonl"

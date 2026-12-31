@@ -8,8 +8,10 @@ import { initI18n, locale, t } from './i18n';
 import { sanitizeEmailHtml } from './sanitize';
 
 import { setupReview } from './review';
+import { inspectLink } from '@shared/light-links';
 
 const api = window.msgEater;
+const includePath = document.createElement('input');
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T =>
   document.getElementById(id) as T;
@@ -105,11 +107,28 @@ function setDocButtonsEnabled(enabled: boolean): void {
   }
 }
 
-function showEmpty(): void {
-  $<HTMLDialogElement>('headers-panel').close();
+function resetDocument(): void {
   currentDoc = null;
-  setDocButtonsEnabled(false);
+  includePath.checked = false;
+  pendingLeaveUrl = '';
+  pendingRemoteImg = null;
+  clearTimeout(findDebounce);
+  closeExportMenu();
   closeFindBar();
+  for (const dialog of [el.forensicsDialog, el.leaveDialog, el.remoteImgDialog, el.pngDialog,
+    el.pngTargetDialog, $<HTMLDialogElement>('headers-panel')]) dialog.close();
+  el.linkbar.hidden = true;
+  el.linkbar.textContent = '';
+  el.subject.textContent = '';
+  el.attachmentRow.replaceChildren();
+  el.metaTable.replaceChildren();
+  el.bodyFrame.onload = null;
+  el.bodyFrame.removeAttribute('srcdoc');
+}
+
+function showEmpty(): void {
+  resetDocument();
+  setDocButtonsEnabled(false);
   el.header.hidden = true;
   el.viewer.hidden = true;
   el.errorState.hidden = true;
@@ -117,10 +136,8 @@ function showEmpty(): void {
 }
 
 function showError(result: Extract<LoadResult, { ok: false }>): void {
-  $<HTMLDialogElement>('headers-panel').close();
-  currentDoc = null;
+  resetDocument();
   setDocButtonsEnabled(false);
-  closeFindBar();
   el.header.hidden = true;
   el.viewer.hidden = true;
   el.emptyState.hidden = true;
@@ -136,7 +153,7 @@ function showError(result: Extract<LoadResult, { ok: false }>): void {
 }
 
 function showDocument(doc: MsgDocument): void {
-  $<HTMLDialogElement>('headers-panel').close();
+  resetDocument();
   currentDoc = doc;
   el.emptyState.hidden = true;
   el.errorState.hidden = true;
@@ -324,6 +341,7 @@ async function openForensicsDialog(): Promise<void> {
     api.attachmentHashes(),
     api.messageRoute()
   ]);
+  if (currentDoc !== doc) return;
   renderRoute(hops);
 
   const groups = [
@@ -632,13 +650,12 @@ function renderBody(rawHtml: string): void {
       if (linksDisabled) return;
       const href = a.getAttribute('href') ?? '';
       if (!/^(https?:|mailto:)/i.test(href)) return;
-      // ¿El texto visible aparenta un dominio distinto al destino real?
-      const real = hostOf(href);
-      const shown = a.querySelector('img') ? '' : displayedHost(a.textContent ?? '');
-      const deceptive = hostsDiffer(shown, real) ? { shown, real } : null;
-      // Homografía IDN: anotada por main en data-homograph (host decodificado).
-      const homograph = a.getAttribute('data-homograph');
-      confirmLeave(href, { deceptive, homograph });
+      const link = inspectAnchor(a);
+      if (!link && !/^mailto:/i.test(href)) return;
+      confirmLeave(link?.url ?? href, {
+        deceptive: link?.mismatch ? link : null,
+        homograph: link?.lookalike || null
+      });
     });
     applyMismatchState();
     applyLinkState();
@@ -687,33 +704,9 @@ function renderBody(rawHtml: string): void {
 // Anti-phishing: discrepancia entre el texto visible del enlace y su URL real
 // ---------------------------------------------------------------------------
 
-/** Host normalizado (minúsculas, sin "www.") de una URL http/https. */
-function hostOf(url: string): string {
-  try {
-    const u = new URL(url);
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
-    return u.hostname.toLowerCase().replace(/^www\./, '');
-  } catch {
-    return '';
-  }
-}
-
-/** Host que el texto visible aparenta mostrar, si parece un dominio/URL. */
-function displayedHost(text: string): string {
-  const trimmed = text.trim();
-  if (!trimmed) return '';
-  // Si el texto es una URL completa, usar su host.
-  const asUrl = hostOf(trimmed);
-  if (asUrl) return asUrl;
-  // Si no, buscar un dominio suelto (etiqueta.tld) dentro del texto.
-  const m = trimmed.match(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/i);
-  return m ? m[1]!.toLowerCase().replace(/^www\./, '') : '';
-}
-
-/** ¿Son hosts distintos sin relación de subdominio (p. ej. paypal.com vs evil.com)? */
-function hostsDiffer(shown: string, real: string): boolean {
-  if (!shown || !real || shown === real) return false;
-  return !real.endsWith('.' + shown) && !shown.endsWith('.' + real);
+function inspectAnchor(a: Element) {
+  const label = a.textContent?.trim() || a.querySelector('img')?.alt || '';
+  return inspectLink(a.getAttribute('href') ?? '', label);
 }
 
 /** Resaltado de enlaces engañosos: desactivado por defecto, activable como Unlink. */
@@ -744,20 +737,15 @@ function clearLinkDiscrepancies(doc: Document): void {
  */
 function markLinkDiscrepancies(doc: Document): void {
   for (const a of Array.from(doc.querySelectorAll('a[href]'))) {
-    const real = hostOf(a.getAttribute('href') ?? '');
-    if (!real) continue; // solo http/https
-    // Homografía IDN (anotada por main): se marca aunque el texto coincida,
-    // porque el host "parece" latino pero usa otra escritura.
-    const homograph = a.getAttribute('data-homograph');
+    const link = inspectAnchor(a);
+    if (!link) continue;
+    const { real, shown, lookalike: homograph } = link;
     if (homograph) {
       a.classList.add('__link-mismatch');
       a.setAttribute('title', `${t('link.homograph')}: ${t('link.looksLike')} ${homograph}`);
       continue;
     }
-    // Si el enlace contiene una imagen, el "texto" no es fiable: omitir.
-    if (a.querySelector('img')) continue;
-    const shown = displayedHost(a.textContent ?? '');
-    if (hostsDiffer(shown, real)) {
+    if (link.mismatch) {
       a.classList.add('__link-mismatch');
       a.setAttribute(
         'title',
@@ -873,6 +861,7 @@ function loadPendingRemoteImage(): void {
   const url = img?.getAttribute('data-blocked-src');
   if (!img || !url) return;
   void api.loadRemoteImage(url).then((res) => {
+    if (img.ownerDocument !== el.bodyFrame.contentDocument) return;
     if (res.ok) {
       img.setAttribute('src', res.dataUri);
       img.removeAttribute('data-blocked-src');
@@ -900,7 +889,8 @@ function applyResult(result: LoadResult | null): void {
 }
 
 async function openDialog(): Promise<void> {
-  applyResult(await api.openFileDialog());
+  // El proceso principal entrega el resultado una sola vez por document-loaded.
+  await api.openFileDialog();
 }
 
 /** OBJ-S2: el .msg anidado se abre en ventana nueva; aquí solo errores. */
@@ -918,7 +908,7 @@ async function openEmbedded(id: number): Promise<void> {
 function handleDrop(files?: FileList): void {
   const file = files?.[0];
   if (!file || !/\.(msg|eml|emlx)$/i.test(file.name)) return;
-  void api.openDroppedFile(file).then(applyResult);
+  void api.openDroppedFile(file);
 }
 
 async function saveAttachments(ids?: number[]): Promise<void> {
@@ -945,7 +935,7 @@ async function exportDocument(
   target: 'file' | 'clipboard' = 'file'
 ): Promise<void> {
   if (format === 'png') pngTarget = target;
-  const result = await api.exportDocument({ format, acceptTruncation, target });
+  const result = await api.exportDocument({ format, acceptTruncation, target, includeSourcePath: includePath.checked });
   if (result.ok) {
     if (format === 'png' && target === 'clipboard') toast(t('toast.pngCopied'));
     else toast(`${t('toast.exported')}: ${format.toUpperCase()}`, result.filePath);
@@ -957,7 +947,7 @@ async function exportDocument(
 }
 
 async function doSaveAs(): Promise<void> {
-  const r = await api.saveAs();
+  const r = await api.saveAs(includePath.checked);
   if (r.ok) toast(t('toast.saved'), r.filePath);
   else if (r.reason === 'error') toast(`${t('toast.saveError')}: ${r.detail ?? ''}`, undefined, true);
 }
@@ -1009,7 +999,12 @@ function buildExportMenu(): void {
     });
     return item;
   });
-  el.exportMenu.replaceChildren(...items);
+  const label = document.createElement('label');
+  includePath.type = 'checkbox';
+  includePath.id = 'export-include-path';
+  label.append(includePath, t('export.includePath'));
+  label.addEventListener('click', e => e.stopPropagation());
+  el.exportMenu.replaceChildren(...items, label);
 }
 
 /** FR-13: el contenido excede el límite → truncar o cancelar. */
@@ -1162,8 +1157,7 @@ function copyMetadata(as: 'text' | 'json'): void {
         receivedDate: m.receivedDate ?? null,
         messageClass: m.messageClass,
         signaturePresent: m.hasSignature,
-        attachments: files,
-        sourcePath: currentDoc.sourcePath
+        attachments: files
       },
       null,
       2

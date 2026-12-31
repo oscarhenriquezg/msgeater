@@ -105,22 +105,34 @@
 
   /* --- Comando de instalación -------------------------------------------- */
   .install { max-width: 760px; margin: 30px auto 0; }
+  .editions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; padding: 0; border: 0; }
+  .editions label {
+    flex: 1 1 240px; cursor: pointer; border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px 14px; text-align: left;
+  }
+  .editions label:has(:checked) { border-color: var(--amber-deep); background: var(--bg-soft); }
+  .editions input { accent-color: var(--amber-deep); margin: 0 8px 0 0; }
+  .editions span { display: block; color: var(--text-dim); font-size: 0.86rem; }
   .cmd {
     display: flex; align-items: center; gap: 10px;
     background: var(--bg-inset); border: 1px solid var(--border);
     border-radius: var(--radius); padding: 12px 14px; text-align: left;
   }
   .cmd code {
-    flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap;
+    flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap;
     font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     color: var(--text);
   }
   .cmd button {
     flex: none; border: 1px solid var(--border); background: var(--bg);
     color: var(--text-dim); border-radius: 8px; padding: 5px 10px;
-    font: 600 12px inherit; font-family: inherit; cursor: pointer;
+    font: inherit; font-size: 0.83rem; font-weight: 600; cursor: pointer;
   }
   .cmd button:hover { color: var(--text); }
+  @media (max-width: 520px) {
+    .cmd { flex-direction: column; align-items: stretch; }
+    .cmd button { padding: 9px; }
+  }
   .install .note { color: var(--text-dim); font-size: 0.85rem; margin: 10px 2px 0; }
 
   /* --- Visor de capturas por pestañas ------------------------------------ */
@@ -340,26 +352,36 @@ verify-your-account.eml
 
   <!-- ------------------------------------------------------------------ -->
   <section class="wrap" id="instalar">
-    <h2><span data-t="es">Instalar</span><span data-t="en">Install</span></h2>
+    <h2 id="install-title"><span data-t="es">Instalar</span><span data-t="en">Install</span></h2>
     <p class="lead">
-      <span data-t="es">Una línea en Linux y macOS. El script detecta el sistema, elige el paquete
-        adecuado y actualiza si ya lo tenías.</span>
-      <span data-t="en">One line on Linux and macOS. The script detects your system, picks the right
-        package and updates an existing install.</span>
+      <span data-t="es">Elige una edición y pega el comando en la terminal. El instalador detecta tu sistema,
+        comprueba el SHA-256 y actualiza solo la edición elegida.</span>
+      <span data-t="en">Choose an edition and paste the command into your terminal. The installer detects your system,
+        verifies the SHA-256 checksum and updates only the selected edition.</span>
     </p>
     <div class="install">
+      <fieldset class="editions" aria-labelledby="install-title">
+        <label><input type="radio" name="edition" value="full" checked /><b>Full</b>
+          <span data-t="es">Analiza lotes, exporta y usa la consola.</span>
+          <span data-t="en">Review batches, export and use the CLI.</span>
+        </label>
+        <label><input type="radio" name="edition" value="light" /><b>Light</b>
+          <span data-t="es">Lee un correo y revisa sus enlaces.</span>
+          <span data-t="en">Read one message and inspect its links.</span>
+        </label>
+      </fieldset>
       <div class="cmd">
-        <code id="cmdtext">bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)"</code>
+        <code id="cmdtext" aria-live="polite">bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)"</code>
         <button id="copy" type="button"><span data-t="es">Copiar</span><span data-t="en">Copy</span></button>
       </div>
       <p class="note">
-        <span data-t="es"><b>Linux:</b> <code>.deb</code> o <code>.rpm</code> según tu distribución, con AppImage
-          como alternativa sin root. <b>macOS:</b> <code>MsgEater.app</code> en <code>~/Applications</code>.
-          ¿Prefieres no ejecutar un script? <a href="https://github.com/oscarhenriquezg/msgeater/releases/latest">Descarga
-          los instaladores</a> y <a href="https://github.com/oscarhenriquezg/msgeater/blob/main/docs/VERIFY-RELEASE.md">verifícalos</a>.</span>
-        <span data-t="en"><b>Linux:</b> <code>.deb</code> or <code>.rpm</code> depending on your distribution, with
-          AppImage as a root-free fallback. <b>macOS:</b> <code>MsgEater.app</code> in <code>~/Applications</code>.
-          Rather not run a script? <a href="https://github.com/oscarhenriquezg/msgeater/releases/latest">Download
+        <span data-t="es">En Linux x86_64 se instala un DEB, un RPM (solo Full) o un AppImage sin permisos de administrador.
+          En macOS Intel y Apple Silicon la app queda en <code>~/Applications</code>.
+          Puedes <a href="https://github.com/oscarhenriquezg/msgeater/blob/main/scripts/install.sh">leer el script</a> o <a href="https://github.com/oscarhenriquezg/msgeater/releases/latest">descargar
+          los instaladores</a> y <a href="https://github.com/oscarhenriquezg/msgeater/blob/main/docs/VERIFY-RELEASE.md">verificarlos</a>.</span>
+        <span data-t="en">Linux x86_64 uses DEB, RPM (Full only) or a root-free AppImage.
+          On Intel and Apple Silicon Macs the app goes in <code>~/Applications</code>.
+          You can <a href="https://github.com/oscarhenriquezg/msgeater/blob/main/scripts/install.sh">read the script</a> or <a href="https://github.com/oscarhenriquezg/msgeater/releases/latest">download
           the installers</a> and <a href="https://github.com/oscarhenriquezg/msgeater/blob/main/docs/VERIFY-RELEASE.md">verify them</a>.</span>
       </p>
     </div>
@@ -531,14 +553,35 @@ verify-your-account.eml
   });
 
   var copy = document.getElementById('copy');
-  copy.addEventListener('click', function () {
-    var text = document.getElementById('cmdtext').textContent;
-    navigator.clipboard.writeText(text).then(function () {
-      var span = copy.querySelector('[data-t="' + lang() + '"]');
-      var old = span.textContent;
-      span.textContent = lang() === 'es' ? '¡Copiado!' : 'Copied!';
-      setTimeout(function () { span.textContent = old; }, 1600);
-    });
+  var command = document.getElementById('cmdtext');
+  var standard = command.textContent;
+  var resetTimer;
+  function resetCopy() {
+    clearTimeout(resetTimer);
+    copy.querySelector('[data-t="es"]').textContent = 'Copiar';
+    copy.querySelector('[data-t="en"]').textContent = 'Copy';
+  }
+  function updateCommand() {
+    var light = document.querySelector('input[value="light"]').checked;
+    command.textContent = standard + (light ? ' -- --light' : '');
+    resetCopy();
+  }
+  document.querySelector('.editions').addEventListener('change', updateCommand);
+  window.addEventListener('pageshow', updateCommand);
+  copy.addEventListener('click', async function () {
+    var text = command.textContent;
+    var success = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      success = true;
+    } catch (e) {
+      if (text === command.textContent) window.getSelection().selectAllChildren(command);
+    }
+    if (text !== command.textContent) return;
+    resetCopy();
+    copy.querySelector('[data-t="es"]').textContent = success ? '¡Copiado!' : 'Copia la selección';
+    copy.querySelector('[data-t="en"]').textContent = success ? 'Copied!' : 'Copy selection';
+    resetTimer = setTimeout(resetCopy, 1800);
   });
 
   // Idioma inicial: el elegido antes, si no el del navegador, si no español.

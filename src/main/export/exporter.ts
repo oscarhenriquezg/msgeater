@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { app, BrowserWindow, clipboard } from 'electron';
 import { MAX_PNG_HEIGHT, type ExportResult, type MsgDocument } from '@shared/types';
 import { MsgAdapter } from '../parser/MsgAdapter';
+import { emlBytes } from '../parser/detect';
 import { buildEml } from './eml';
 import { buildPrintableHtml } from './printable';
 
@@ -180,6 +181,11 @@ export async function printDocument(doc: MsgDocument): Promise<ExportResult> {
 
 export async function exportEml(sourceBuffer: Buffer, filePath: string): Promise<ExportResult> {
   try {
+    const eml = emlBytes(sourceBuffer);
+    if (eml) {
+      await writeFile(filePath, eml);
+      return { ok: true, filePath };
+    }
     const parts = MsgAdapter.getEmlParts(sourceBuffer);
     if (!parts) return { ok: false, reason: 'error', detail: 'No se pudo extraer el modelo MAPI' };
     await writeFile(filePath, buildEml(parts), 'utf-8');

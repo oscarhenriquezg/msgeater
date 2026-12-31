@@ -1,5 +1,6 @@
 import { isExecutableAttachment } from './executable';
 import { homographRisk } from './homograph';
+import { inspectLink } from './light-links';
 
 /**
  * Agregación de señales de riesgo del mensaje (triaje de phishing).
@@ -28,6 +29,7 @@ export type SignalKind =
   | 'executable-attachment'
   | 'office-macro'
   | 'homograph'
+  | 'link-mismatch'
   | 'shortened-url';
 
 export interface Signal {
@@ -70,6 +72,7 @@ export interface SignalInput {
   attachments: AttachmentLike[];
   /** URLs encontradas en el mensaje (ver main/headers-analysis extractIocs). */
   urls: string[];
+  links?: { href: string; text: string }[];
   /** Comparador de "misma organización"; se inyecta para no duplicar la lógica. */
   sameOrganization: (a: string, b: string) => boolean;
 }
@@ -158,6 +161,18 @@ export function buildSignals(input: SignalInput): Signal[] {
     if (URL_SHORTENERS.has(host)) {
       signals.push({ kind: 'shortened-url', severity: 'medium', detail: host });
     }
+  }
+
+  // Un proveedor de seguimiento puede reescribir enlaces legítimos. Mostrar
+  // una señal por par de dominios, sin incluir rutas ni parámetros de la URL.
+  const mismatches = new Set<string>();
+  for (const { href, text } of input.links ?? []) {
+    const link = inspectLink(href, text);
+    if (!link?.mismatch) continue;
+    const detail = link.shown + ' → ' + link.real;
+    if (mismatches.has(detail)) continue;
+    mismatches.add(detail);
+    signals.push({ kind: 'link-mismatch', severity: 'medium', detail });
   }
 
   return signals;

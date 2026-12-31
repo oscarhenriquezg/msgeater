@@ -1,12 +1,19 @@
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import * as CFB from 'cfb';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { documentToJson, exportMht, exportZip } from '../../src/main/export/bundle';
 import { parseAny } from '../../src/main/parser/AnyMessage';
 
 const FIXTURES = join(__dirname, '..', 'fixtures');
 const load = (name: string) => readFileSync(join(FIXTURES, name));
+
+function tempDir() {
+  const dir = mkdtempSync(join(tmpdir(), 'msgeater-bundle-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
 
 async function docOf(name: string) {
   const r = await parseAny(load(name), name);
@@ -24,7 +31,7 @@ describe('exportaciones de archivo (JSON / MHT / ZIP)', () => {
   });
 
   it('exportMht produce multipart/related con la imagen inline embebida', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'mht-'));
+    const dir = tempDir();
     const out = join(dir, 'm.mht');
     const r = await exportMht(
       await docOf('inline-image.msg'),
@@ -40,7 +47,7 @@ describe('exportaciones de archivo (JSON / MHT / ZIP)', () => {
   });
 
   it('exportZip empaqueta original, metadata, cuerpos y adjuntos extraídos', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'zip-'));
+    const dir = tempDir();
     const out = join(dir, 'm.zip');
     const r = await exportZip(await docOf('html-basic.msg'), load('html-basic.msg'), out, true, '<html></html>');
     expect(r.ok).toBe(true);
@@ -53,8 +60,27 @@ describe('exportaciones de archivo (JSON / MHT / ZIP)', () => {
     expect(asText).toContain('attachments/informe.pdf');
   });
 
+  it.each([false, true])('ZIP mantiene los bytes EMLX y respeta incluir ruta = %s', async include => {
+    const out = join(tempDir(), 'original.zip');
+    const bytes = load('sample.emlx');
+    const doc = { ...await docOf('sample.emlx'), sourcePath: '/privado/renombrado.eml' };
+    const result = await exportZip(doc, bytes, out, false, '<html></html>', include);
+    expect(result.ok).toBe(true);
+    const zip = CFB.read(readFileSync(out), { type: 'buffer' });
+    expect(CFB.find(zip, 'message.eml')).toBeNull();
+    expect(Buffer.from(CFB.find(zip, 'message.emlx')!.content)).toEqual(bytes);
+    const metadata = JSON.parse(Buffer.from(CFB.find(zip, 'metadata.json')!.content).toString());
+    expect(metadata.sourcePath).toBe(include ? doc.sourcePath : undefined);
+  });
+
+  it('exportZip informa si no se puede abrir el destino', async () => {
+    const doc = await docOf('sample.eml');
+    const result = await exportZip(doc, load('sample.eml'), tempDir(), false, '');
+    expect(result).toMatchObject({ ok: false, reason: 'error' });
+  });
+
   it('exportZip sanea nombres de adjunto maliciosos (zip slip)', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'zip-slip-'));
+    const dir = tempDir();
     const out = join(dir, 'm.zip');
     const doc = await docOf('path-traversal.msg');
     const r = await exportZip(doc, load('path-traversal.msg'), out, true, '<html></html>');

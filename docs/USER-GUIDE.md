@@ -1,5 +1,8 @@
 # Guía de usuario — interfaz externa de MsgEater
 
+Esta guía describe **Full 0.9.0**. Consulta la [comparación de ediciones](EDICIONES.md)
+para usar Light y la [instalación en una línea](../README.md#instalación) para ambas.
+
 Documentación de referencia de la interfaz externa: cómo se invoca la
 aplicación, qué acepta como entrada y qué produce como salida. Para el modelo
 de seguridad ver [`../SECURITY.md`](../SECURITY.md) y
@@ -24,11 +27,11 @@ msgeater correo.msg
 # macOS
 open -a MsgEater correo.msg
 # o directamente:
-/Applications/MsgEater.app/Contents/MacOS/MsgEater correo.msg
+~/Applications/MsgEater.app/Contents/MacOS/MsgEater correo.msg
 ```
 
-- Acepta **una ruta de archivo** como argumento; puede ser relativa (se
-  resuelve contra el directorio de trabajo actual) o absoluta.
+- Acepta **una ruta de archivo** relativa al directorio de trabajo, una ruta
+  absoluta o una URI local `file://`.
 - **Sin argumentos**: abre la ventana en el estado inicial, con la zona para
   arrastrar un archivo y el botón *Abrir*.
 - Los argumentos que empiezan por `-` se ignoran (quedan para los flags de
@@ -55,7 +58,10 @@ msgeater --analyze --json correo.eml otro.eml
 
 # AppImage: el instalador NO crea ningún comando `msgeater`, se invoca el
 # propio archivo (queda en ~/.local/bin/MsgEater.AppImage)
-MsgEater.AppImage --analyze correo.eml
+~/.local/bin/MsgEater.AppImage --analyze correo.eml
+
+# AppImage 0.9.0 en un entorno sin FUSE
+~/.local/bin/MsgEater.AppImage --appimage-extract-and-run --analyze --json correo.eml
 
 # Desde el repositorio
 npm run build
@@ -70,7 +76,8 @@ que el comando responde aunque estés usando la aplicación.
 
 | Opción | Efecto |
 | --- | --- |
-| `--json` | Salida en JSON: un array con el análisis de cada archivo |
+| `--json` | Devuelve un array de análisis. El campo `file` contiene el nombre sin directorios. |
+| `--include-path` | Con `--json`, conserva la ruta indicada en `file` y en los diagnósticos. |
 | `-h`, `--help` | Ayuda y códigos de salida |
 
 Desde el repositorio, para encadenar la salida con otra herramienta hay que
@@ -128,6 +135,15 @@ msgeater --analyze --json *.msg |
 - **Arrastrar y soltar** un archivo sobre la ventana.
 - **Doble clic en el gestor de archivos**, si se han asociado los tipos
   (ver §7).
+
+### Revisar una carpeta en la ventana
+
+En **Revisar lote**, elige archivos o una carpeta. Se procesan hasta 5.000
+mensajes, sin recorrer subcarpetas ni seguir enlaces simbólicos. Filtra por
+señales, gravedad alta, adjuntos o errores. Al detener la revisión, las filas
+procesadas siguen disponibles. Guardar el informe JSON incluye todas las filas
+procesadas, incluso las ocultas por el filtro. El informe contiene nombres de
+archivo, asuntos y remitentes. Omite rutas locales, cuerpos y bytes de adjuntos.
 
 ## 2. Formatos de entrada
 
@@ -211,7 +227,8 @@ De izquierda a derecha: **Nuevo** (cierra el mensaje) · **Abrir** · **Guardar
 como** · **Copiar con formato** · **Buscar** · **Acercar** · **Alejar** ·
 **Oscurecer el cuerpo** (accesibilidad) · **Unlink** (deja todos los enlaces
 inertes) · **Resaltar enlaces engañosos** · **Analizar el mensaje** · **Ver código fuente** ·
-**Exportar** · **Acerca de**.
+**Exportar** · **Acerca de**. También puedes revisar un lote y buscar en las
+cabeceras del mensaje actual.
 
 ### Adjuntos
 
@@ -219,6 +236,9 @@ Cada adjunto aparece como una "chip" bajo las cabeceras:
 
 - **Clic** → menú con *Abrir* (con la aplicación predeterminada del sistema) y
   *Guardar como…*.
+- **Guardar todos** conserva las entradas existentes. Si ya hay un `datos.csv`
+  en el directorio elegido, el nuevo archivo se guarda como `datos (2).csv`,
+  `datos (3).csv` y así sucesivamente.
 - **Arrastrar fuera de la ventana** → suelta el archivo extraído en el gestor
   de archivos o en otra aplicación.
 - Los adjuntos **ejecutables** (`.exe`, `.sh`, `.jar`, `.ps1`…) se marcan con
@@ -235,7 +255,7 @@ extensión que elijas en el diálogo.
 | Formato | Extensión | Contenido |
 | --- | --- | --- |
 | PDF | `.pdf` | Cabeceras y cuerpo renderizados. El tamaño de página se elige solo según la región del sistema: Carta en US/CA/MX/CL/CO/PH, A4 en el resto |
-| EML | `.eml` | Mensaje en RFC 5322. Si el origen ya era `.eml`/`.emlx`, es copia byte a byte; si era `.msg`, se reconstruye desde las propiedades MAPI |
+| EML | `.eml` | Copia el EML exacto, extrae los bytes MIME del EMLX sin longitud ni plist, o reconstruye el mensaje desde MAPI para un MSG. |
 | PNG | `.png` | Captura del mensaje renderizado (también copiable al portapapeles) |
 | HTML | `.html` | Documento autocontenido con cabeceras y cuerpo sanitizado |
 | TXT | `.txt` | Texto plano |
@@ -245,6 +265,11 @@ extensión que elijas en el diálogo.
 | ZIP | `.zip` | Bundle completo (estructura abajo) |
 
 ### Esquema de la exportación JSON
+
+La opción **Incluir ruta local en JSON y ZIP**, al final del menú Exportar,
+está desactivada por defecto. Afecta también a Guardar como y se desactiva al
+cambiar de mensaje. El JSON puede contener datos personales del propio correo
+aunque se omita la ruta. El ZIP incluye además el archivo original completo.
 
 ```jsonc
 {
@@ -269,7 +294,7 @@ extensión que elijas en el diálogo.
       "embeddedMessage": false          // el adjunto es a su vez un mensaje
     }
   ],
-  "sourcePath": "string"                // ruta del archivo de origen
+  "sourcePath": "string"                // opcional, solo si se activa la casilla
 }
 ```
 
@@ -280,7 +305,7 @@ texto plano.
 ### Estructura de la exportación ZIP
 
 ```
-message.msg          # o message.eml, según el formato de origen (copia exacta)
+message.msg          # o message.eml o message.emlx, según el contenido (copia exacta)
 metadata.json        # el mismo esquema JSON de arriba
 body.html            # cuerpo sanitizado, autocontenido
 body.txt             # cuerpo en texto plano
@@ -311,6 +336,10 @@ En ambos casos se abre el mismo panel:
   `Return-Path` (ruta de retorno) o el `Reply-To` desvía la respuesta a otro
   dominio. Los subdominios de la misma organización no se marcan, porque los
   boletines y listas legítimos los usan de forma habitual.
+- **Enlace engañoso** (`link-mismatch`). Se compara el dominio anunciado con
+  el destino. Se ignora el prefijo `www` y se permite que uno de los dominios
+  sea un subdominio del otro. La señal también aparece en el lote y en la consola
+  aunque el resaltado visual esté desactivado.
 - **Adjuntos ejecutables**: archivos que pueden ejecutar código.
 - **Macros en documentos ofimáticos**: se busca la huella de un proyecto VBA
   dentro del archivo (`vbaProject.bin` en los formatos ZIP modernos,
@@ -378,6 +407,6 @@ puede desestimarse permanentemente.
 MsgEater no realiza ninguna conexión saliente por sí misma: no hay telemetría,
 ni actualizaciones automáticas, ni carga de recursos remotos del mensaje. La
 **única** excepción es descargar una imagen remota concreta cuando el usuario
-hace clic en su marcador y acepta el aviso de rastreo; esa descarga tiene
-límite de tamaño (25 MB) y de tiempo (15 s), y el resultado se incrusta como
-`data:` URI.
+hace clic en su marcador y acepta el aviso de rastreo. Se admite HTTPS público
+por el puerto 443, sin cookies ni redirecciones. La descarga se limita a 5 MiB
+y 12 segundos por imagen y se inserta en el mensaje como una URI `data:`.

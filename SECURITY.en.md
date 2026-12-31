@@ -100,7 +100,8 @@ severity.
   and the viewer additionally shows a *diff* of what was removed.
 - **Outbound network blocking** at the session layer: no resource from the
   message reaches the Internet unless the user explicitly asks to load a
-  blocked remote image (NFR-03).
+  blocked remote image (NFR-03). Both desktop editions require public HTTPS,
+  reject redirects, send no cookies and limit each image to 5 MiB and 12 seconds.
 - Parsing happens in a *worker thread* isolated from the main process.
 - An **Unlink** feature renders every link in a suspicious email inert, plus a
   trust warning before opening any external link.

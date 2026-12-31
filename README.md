@@ -1,6 +1,6 @@
 # MsgEater
 
-**Ediciones en prueba.** Light es un visor de escritorio con descarga selectiva de imágenes y control de enlaces. También incluye un HTML portátil de lectura local. Full conserva el escritorio y agrega revisión por lotes y búsqueda de cabeceras. [Comparar ediciones y compilar](docs/EDICIONES.md).
+**MsgEater 0.9.0** · [Instalar en una línea](#instalación) · [Comparar ediciones](docs/EDICIONES.md) · [Novedades](CHANGELOG.md)
 
 <p align="center">
   <a href="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml"><img src="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -23,9 +23,7 @@
   <img src="assets/icon-source/png/MsgEater-256x256.png" alt="Icono de MsgEater" width="128" />
 </p>
 
-Visor de escritorio ligero y multiplataforma (**Linux y macOS**) para archivos
-`.msg` de Microsoft Outlook. Funciona **100% offline**: el contenido del correo
-nunca abandona tu equipo.
+Lee archivos `.msg`, `.eml` y `.emlx` en Linux y macOS. **Light** sirve para leer un mensaje y revisar sus enlaces. **Full** añade análisis, búsqueda en cabeceras, revisión de hasta 5.000 archivos por lote y exportación. El correo se procesa en tu equipo.
 
 ![Ventana principal de MsgEater mostrando un correo y el menú de exportación](assets/screenshots/main-window.png)
 
@@ -65,7 +63,7 @@ ahí también el nombre y el icono: un Tux que se come los `.msg` para
 digerirlos —parsearlos, sanitizarlos— y mostrarlos sin que salgan de tu
 equipo.
 
-## Características
+## Características de Full
 
 ### 📬 Visualización
 
@@ -87,7 +85,7 @@ equipo.
 | **Sin red** | Cero tráfico saliente automático: bloqueo en capa de sesión (verificable con `tcpdump`), cero telemetría. La única excepción es la descarga de una imagen remota que tú pidas explícitamente |
 | **Imágenes remotas** | Bloqueadas por defecto. Al pulsar el placeholder, un aviso explica el rastreo (píxel de seguimiento: IP, fecha/hora de lectura) antes de descargarla |
 | **Anti-phishing** | La URL real de cada enlace se ve al pasar el cursor; el clic exige confirmar antes de salir al navegador, y si el enlace es engañoso la propia advertencia lo explica |
-| **Enlaces engañosos** | Resaltado opcional de los enlaces cuyo texto aparenta un dominio distinto al destino real (`<a>paypal.com</a>` → `evil.com`) |
+| **Enlaces engañosos** | Cuando el dominio anunciado y el de destino difieren, el panel, el lote y la consola muestran la misma señal. El resaltado en el mensaje es opcional. |
 | **Unlink** | Un botón deja todos los enlaces inertes (tachados) para inspeccionar correos sospechosos sin riesgo |
 | **Macros ofimáticas** | Detecta si un `.docm`/`.xls`/… trae un proyecto VBA, sin abrirlo ni ejecutarlo |
 | **Ruta de entrega** | La cadena `Received` como línea de tiempo legible (origen, saltos, IPs y demoras), con el aviso de que los primeros saltos los puede inventar quien envía |
@@ -100,13 +98,14 @@ equipo.
 |---|---|
 | **Barra de herramientas** | Iconos [Lucide](https://lucide.dev): Nuevo · Abrir · Guardar como · Copiar · Buscar · zoom del cuerpo · oscurecer el cuerpo · Unlink · resaltar enlaces engañosos · código fuente · Exportar · Acerca de (Imprimir sigue en el menú, Ctrl+P) |
 | **Exportar** (9 formatos) | **PDF** (A4/Carta), **EML**, **PNG** (+copiar al portapapeles), **HTML**, **TXT**, **Markdown**, **MHT** (web con imágenes embebidas), **JSON** (pipelines) y **ZIP** (correo + metadata + cuerpos + adjuntos) |
+| **Rutas locales** | JSON y ZIP omiten la ruta de origen por defecto. En la consola, usa `--json --include-path` solo si necesitas la ruta. |
 | **Guardar como…** | Un diálogo con **los mismos formatos que Exportar** (+ el original); el formato se decide por la extensión elegida (Ctrl+S) |
 | **Copiar con formato** | Copia la selección (o todo el cuerpo) conservando texto enriquecido e imágenes |
 | **Adjuntos arrastrables** | Arrastra un adjunto fuera de la app para soltarlo en el gestor de archivos o en un correo nuevo |
 | **Accesibilidad** | Zoom del cuerpo y modo de alto contraste (fondo oscuro, texto claro) independientes de la ventana |
 | **Imprimir** | Diálogo del sistema sobre el mensaje y su cabecera (Ctrl+P) |
 | **Búsqueda** | En el cuerpo (Ctrl+F): resaltado, contador y desplazamiento a la coincidencia |
-| **Adjuntos** | Clic para Abrir con la app predeterminada o Guardar; "Guardar todos" con integridad verificada |
+| **Adjuntos** | Abre o guarda un archivo. **Guardar todos** conserva los archivos existentes y añade un número a los duplicados. |
 | **Copiar** | Direcciones con un clic (o todas por campo) · metadatos como texto o JSON |
 | **Archivos recientes** | Últimos 10, persistentes, en el menú Archivo |
 | **Asociación con el SO** | Diálogo para elegir qué tipos (.msg/.eml/.emlx) abre la app (Linux vía xdg-mime; macOS guía de Finder) |
@@ -123,65 +122,43 @@ equipo.
 
 ## Instalación
 
-### Instalación rápida (una línea)
+### Instalación rápida en una línea
 
-Funciona en **Linux y macOS**; el script detecta el sistema y descarga el artefacto adecuado. Si ya tienes una versión instalada, la actualiza (y si venías de un método distinto al que le toca ahora a tu distro, te ofrece limpiar el anterior para no duplicar la entrada en el menú):
+Elige una edición. El instalador detecta el sistema, comprueba el SHA-256 del paquete y actualiza la edición seleccionada. Full y Light pueden convivir.
+
+**Full** incluye análisis, revisión por lotes, consola y exportación.
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)"
 ```
 
-- **Linux** — detecta la familia de tu distro: `.deb` en Debian/Ubuntu/Mint…, `.rpm`
-  en Fedora/RHEL/openSUSE… (ambos vía el gestor de paquetes del sistema, piden
-  sudo). Si no reconoce ninguna de las dos, cae al AppImage en `~/.local/bin`
-  con su propia entrada de menú (sin root).
-- **macOS** — instala `MsgEater.app` en `~/Applications` y le quita la cuarentena de Gatekeeper (la app no está firmada).
-
-> En Linux, si termina usando el AppImage, este requiere **FUSE2** (`libfuse2`).
-> Si al arrancar ves un error de FUSE, instálalo (`sudo apt install libfuse2` /
-> `sudo dnf install fuse fuse-libs`) o ejecuta con
-> `~/.local/bin/MsgEater.AppImage --appimage-extract-and-run`.
-
-### Descarga manual (y verificable)
-
-La instalación rápida de arriba prioriza comodidad. Si prefieres comprobar
-tú mismo que el binario corresponde exactamente al código de este repo antes
-de ejecutarlo, descarga manualmente desde
-[Releases](https://github.com/oscarhenriquezg/msgeater/releases) — cada
-release incluye `SHA256SUMS` y una
-[GitHub Artifact Attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds)
-firmada (Sigstore) por artefacto. Los pasos completos, con comandos para
-Linux y macOS, están en **[docs/VERIFY-RELEASE.md](docs/VERIFY-RELEASE.md)**.
-
-**Linux** — AppImage (recomendado, cualquier distro con glibc ≥ 2.35), `.deb` o `.rpm`:
+**Light** permite leer un mensaje, inspeccionar enlaces y elegir las imágenes que se descargan.
 
 ```bash
-chmod +x "MsgEater-x.y.z-x86_64.AppImage"
-./"MsgEater-x.y.z-x86_64.AppImage" correo.msg
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)" -- --light
 ```
 
-**macOS** — monta el `.dmg` y arrastra la app a Aplicaciones (macOS 12+, binario universal).
+[Revisa el script](scripts/install.sh) antes de ejecutarlo. Los comandos consultan la [última publicación estable](https://github.com/oscarhenriquezg/msgeater/releases/latest). Light requiere una publicación que incluya sus paquetes, a partir de 0.9.0. Si la edición falta, el instalador se detiene.
 
-> **App sin firmar:** MsgEater es gratuita (GPL) y no está firmada ni
-> notarizada por Apple (el Developer Program cuesta 99 USD/año). macOS la
-> bloqueará la primera vez con un aviso de desarrollador no identificado. Para
-> abrirla:
->
-> - **Opción A:** clic derecho sobre la app → **Abrir** → confirma **Abrir** en
->   el diálogo. Solo hace falta la primera vez.
-> - **Opción B (Terminal):** quita el atributo de cuarentena y ábrela normal:
->
->   ```bash
->   xattr -dr com.apple.quarantine "/Applications/MsgEater.app"
->   ```
->
-> Esto **no es inofensivo por definición**: `xattr -dr com.apple.quarantine`
-> desactiva parte del flujo normal de Gatekeeper para esa app, y solo tiene
-> sentido como workaround mientras no exista firma/notarización real. El
-> código es abierto y auditable, y puedes verificar el binario con los pasos
-> de arriba antes de aplicarlo — pero la afirmación correcta es esa, no que
-> "no compromete la seguridad". Se retirará esta indicación en cuanto haya
-> firma y notarización (ver [Security & Trust](#security--trust)).
+- **Linux x86_64** usa DEB en Debian y derivados, RPM para Full en Fedora y compatibles, y AppImage en los demás casos. Los paquetes nativos requieren `sudo`. Para usar AppImage sin privilegios, añade `-- --appimage` al comando de Full o `--appimage` al de Light. El ejecutable queda en `~/.local/bin`. Si FUSE no está disponible, la entrada del menú usa `--appimage-extract-and-run`.
+- **macOS Intel y Apple Silicon** usa el ZIP universal e instala `MsgEater.app` o `MsgEater Light.app` en `~/Applications`. Comprueba el paquete antes de reemplazar una copia anterior. La versión 0.9.0 lleva firma ad hoc y carece de notarización de Apple. El instalador respeta la cuarentena de macOS.
+
+Para comprobar qué instalaría el script desde una copia del repositorio o usar una carpeta de paquetes locales de confianza, ejecuta uno de estos comandos.
+
+```bash
+bash scripts/install.sh --dry-run
+bash scripts/install.sh --light --dry-run
+bash scripts/install.sh --from release/0.9.0
+bash scripts/install.sh --from release/0.9.0 --light
+```
+
+### Descarga manual y verificación
+
+En [Releases](https://github.com/oscarhenriquezg/msgeater/releases) encontrarás los paquetes de cada versión. Descarga el archivo y `SHA256SUMS` de la misma publicación. [Cómo verificar la descarga y su procedencia](docs/VERIFY-RELEASE.md).
+
+- En Linux abre el DEB o RPM con el gestor de paquetes. Para AppImage, marca el archivo como ejecutable y ábrelo.
+- En macOS abre el DMG y arrastra la app a Aplicaciones. Si macOS bloquea el paquete, comprueba la procedencia o [compila una copia local](docs/EDICIONES.md#arquitectura-y-compilación).
+- Para leer sin instalar, abre `MsgEater-Light.html` en el navegador. Las imágenes remotas permanecen bloqueadas en esta variante.
 
 ## Security & Trust
 
@@ -233,14 +210,14 @@ esquema de salida de cada formato de exportación— está en
 ## Desarrollo
 
 ```bash
-npm install
+npm ci
 npm run fixtures      # genera el corpus de .msg de prueba (sintético)
 npm run dev           # arranque con recarga automática
 npm test              # unit tests (parser, EML, corpus adversarial)
 npm run test:coverage # unit tests con informe de cobertura
 npm run build && npx playwright test   # E2E sobre la app construida
-npm run build:linux   # AppImage/deb/rpm en release/
-npm run build:mac     # dmg/zip (requiere macOS)
+npm run package:linux # después de build, genera los paquetes Linux x86_64 de ambas ediciones
+npm run package:mac   # después de build, genera DMG y ZIP universales en macOS
 ```
 
 Para probar con correos reales, copia archivos `.msg` a `tests/fixtures/real/`
@@ -292,6 +269,9 @@ derechos de autor originales.
 | [jsdom](https://github.com/jsdom/jsdom) | DOM para DOMPurify en el proceso main | MIT |
 | [iconv-lite](https://github.com/ashtuchkin/iconv-lite) | Decodificación de juegos de caracteres heredados | MIT |
 | [archiver](https://github.com/archiverjs/node-archiver) | Generación de exportaciones ZIP | MIT |
+| [parse5](https://parse5.js.org/) | Lectura del HTML para el análisis de enlaces | MIT |
+| [ipaddr.js](https://github.com/whitequark/ipaddr.js) | Comprobación de direcciones para imágenes externas | MIT |
+| [PostalMime](https://postal-mime.postalsys.com/) | Lectura MIME en Light | MIT-0 |
 | [Lucide](https://lucide.dev) (`lucide-static`) | Iconos de la interfaz (inlineados en el build) | ISC |
 
 > El listado completo de licencias de la cadena de dependencias —incluidas las

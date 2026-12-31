@@ -1,41 +1,34 @@
-import { readFile } from 'node:fs/promises';
 import { parentPort } from 'node:worker_threads';
 import type { LoadResult } from '@shared/types';
+import { computeSignals } from '../forensic-analysis';
 import { parseAny } from './AnyMessage';
-
-/**
- * Worker de parsing (NFR-01): el archivo se lee y parsea fuera del hilo
- * principal para no congelar la UI con archivos grandes.
- * Protocolo: recibe ParseJob, responde { id, result }.
- */
+import { readMessageFile } from './input';
 
 export interface ParseJob {
   id: number;
-  /** Ruta en disco, o bytes en memoria (mensajes .msg incrustados, OBJ-S2). */
-  filePath?: string;
+  path: string;
+  /** Contenido ya disponible cuando se abre un mensaje adjunto. */
   bytes?: Uint8Array;
-  virtualPath?: string;
 }
 
+/** El original se transfiere al proceso principal, nunca al renderer. */
 export interface ParseReply {
   id: number;
   result: LoadResult;
+  original?: ArrayBuffer;
 }
 
-parentPort?.on('message', async (job: ParseJob) => {
-  let result: LoadResult;
+parentPort?.on('message', async ({ id, path, bytes }: ParseJob) => {
   try {
-    const buffer = job.bytes ? Buffer.from(job.bytes) : await readFile(job.filePath ?? '');
-    result = await parseAny(buffer, job.filePath ?? job.virtualPath ?? '');
+    const input = bytes ? { ok: true, buffer: Buffer.from(bytes) } as const : await readMessageFile(path);
+    const result = input.ok ? await parseAny(input.buffer, path) : input;
+    if (result.ok) result.document.signals = computeSignals(result.document);
+    const original = input.ok && result.ok && !bytes ? input.buffer.buffer : undefined;
+    parentPort?.postMessage({ id, result, original } satisfies ParseReply, original ? [original] : []);
   } catch (e) {
-    const err = e as NodeJS.ErrnoException;
-    result = {
-      ok: false,
-      error:
-        err.code === 'ENOENT' || err.code === 'EACCES'
-          ? { code: 'not-found', detail: err.message }
-          : { code: 'parse-error', detail: err.message }
-    };
+    const detail = e instanceof Error ? e.message : String(e);
+    parentPort?.postMessage({
+      id, result: { ok: false, error: { code: 'parse-error', detail } }
+    } satisfies ParseReply);
   }
-  parentPort?.postMessage({ id: job.id, result } satisfies ParseReply);
 });

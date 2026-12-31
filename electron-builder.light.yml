@@ -1,5 +1,7 @@
 appId: io.github.oscarhenriquez.msgeater.light
 productName: MsgEater Light
+toolsets:
+  appimage: '1.0.3'
 directories:
   app: dist/light-app
   output: release/light
@@ -35,5 +37,9 @@ linux:
   artifactName: MsgEater-Light-${version}-${arch}.${ext}
 mac:
   category: public.app-category.productivity
-  target: [dmg, zip]
+  target:
+    - target: dmg
+      arch: universal
+    - target: zip
+      arch: universal
   artifactName: MsgEater-Light-${version}-macOS-${arch}.${ext}

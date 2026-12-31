@@ -4,6 +4,10 @@ appId: io.github.oscarhenriquez.msgeater
 productName: MsgEater
 copyright: © 2026 Oscar Henríquez
 
+# El runtime estático mantiene stdout limpio para --analyze --json incluso sin FUSE.
+toolsets:
+  appimage: '1.0.3'
+
 directories:
   output: release
   buildResources: build
@@ -29,6 +33,16 @@ fileAssociations:
     role: Viewer
 
 linux:
+  syncDesktopName: true
+  fileAssociations:
+    - ext: eml
+      name: Email
+      mimeType: message/rfc822
+      role: Viewer
+    - ext: emlx
+      name: Apple Mail
+      mimeType: application/x-emlx
+      role: Viewer
   target:
     - AppImage
     - deb

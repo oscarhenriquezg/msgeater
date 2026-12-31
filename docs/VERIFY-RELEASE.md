@@ -14,7 +14,16 @@ al final.
 
 Desde la página del [release](https://github.com/oscarhenriquezg/msgeater/releases/latest),
 descarga el archivo que vayas a instalar (`.AppImage`, `.deb`, `.rpm`, `.dmg`
-o `.zip`) **y** el archivo `SHA256SUMS` que acompaña a cada release.
+o `.zip`) **y** el archivo `SHA256SUMS` de la misma publicación.
+A partir de 0.9.0 el manifiesto también cubre el HTML portátil y la copia
+publicada de `install.sh`. La copia en la rama `main` puede cambiar con el tiempo.
+
+Si usas el instalador, este selecciona la edición por su nombre completo
+en `SHA256SUMS`, descarga el paquete de la versión indicada y verifica el
+digest antes de instalar. Para una instalación sin conexión, guarda juntos el
+manifiesto, el paquete y el script verificado. Desde esa carpeta usa
+`bash install.sh --from .` o `bash install.sh --from . --light`. Los gestores
+de paquetes de Linux pueden necesitar conexión para resolver dependencias.
 
 ## 2. Verificar el checksum SHA-256
 
@@ -78,16 +87,16 @@ de *verificar* (no solo inspeccionar).
 
 ## 4. Firma / notarización (macOS)
 
-MsgEater **no está firmada con un certificado Developer ID de Apple ni
-notarizada** — el build de macOS se distribuye sin firmar (ver
-[README](../README.md#instalación) para el porqué). El checksum y la
-attestation de los pasos 2 y 3 siguen siendo válidos para un `.dmg`/`.zip`
-sin firmar; simplemente no sustituyen la verificación que haría Gatekeeper
-sobre una app firmada.
+Los paquetes 0.9.0 de macOS llevan firma **ad hoc**. Se comprueba con
+`codesign --verify --deep --strict "$HOME/Applications/MsgEater.app"`.
+Para Light, sustituye el nombre por `MsgEater Light.app`. La verificación
+local de integridad no acredita la identidad del desarrollador. Estas
+compilaciones carecen de Developer ID y de notarización de Apple. El
+instalador conserva la configuración de cuarentena de macOS.
 
 ## 5. Consultar el escaneo de VirusTotal (opcional, señal adicional)
 
-Cada release publicado dispara un escaneo automático de los 5 instalables
+Cada publicación dispara el escaneo de los paquetes de escritorio de Full y Light
 (~70 motores antivirus vía [VirusTotal](https://www.virustotal.com/)). El
 resultado queda en el resumen del run de GitHub Actions correspondiente:
 pestaña **Actions** → workflow **VirusTotal scan** → el run del tag que te
@@ -95,7 +104,7 @@ interesa → "Summary".
 
 Esto es una **señal adicional**, no una certificación: un resultado limpio
 no prueba ausencia de malware (los motores pueden fallar en detectar algo
-nuevo), y un falso positivo ocasional en apps Electron no firmadas no es
+nuevo), y un falso positivo ocasional en apps Electron sin Developer ID no es
 inusual. Reportamos el número de motores que marcaron algo (p. ej. "0
 malicious / 0 suspicious de 71 motores") junto al enlace al informe
 completo — nunca frases como "certificado" o "libre de virus".

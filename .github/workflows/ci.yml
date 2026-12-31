@@ -87,13 +87,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm run package:mac
+      - run: env -u CSC_LINK -u CSC_NAME npm run package:mac
         env:
           # En PR, verificar también la firma ad hoc (-). Este job no recibe certificados.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           CSC_FOR_PULL_REQUEST: 'true'
-          CSC_LINK: ''
-          CSC_NAME: ''
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: macos-packages

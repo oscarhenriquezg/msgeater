@@ -1,3 +1,4 @@
+import { currentRules } from './redirects';
 import { Worker } from 'node:worker_threads';
 import { basename, join } from 'node:path';
 import { opendir, writeFile } from 'node:fs/promises';
@@ -12,6 +13,7 @@ const LIMIT = 5000;
 class Batch {
   readonly rows: ReviewRow[] = [];
   private worker?: Worker;
+  private rules = currentRules();
   private stopped = false;
   private busy = false;
   constructor(readonly paths: string[]) {}
@@ -46,7 +48,7 @@ class Batch {
         worker.once('message', finish);
         worker.once('error', failed);
         worker.once('exit', failed);
-        worker.postMessage(path);
+        worker.postMessage({ path, rules: this.rules });
       });
       if (this.stopped) return null;
       this.rows.push(row);

@@ -1,3 +1,9 @@
+import { setupAssociations } from './associations';
+import { renderAddress } from './link-address';
+import { routeBadge, initRedirects, rules, markRoute, warningNeeded } from './redirects';
+import { attachmentButton, initReputation, reputationButton, setReputation } from './reputation';
+import { initReader, clearReader, setMessage, setImages, showRisks } from './reader';
+import { setupFindBar } from './find';
 import type { ExportFormat, LoadResult, MessageHop, MsgAttachmentMeta, MsgDocument } from '@shared/types';
 import { MAX_PNG_HEIGHT } from '@shared/types';
 import { isExecutableAttachment } from '@shared/executable';
@@ -44,18 +50,14 @@ const el = {
   exportMenu: $('export-menu'),
   pngDialog: $<HTMLDialogElement>('png-dialog'),
   leaveDialog: $<HTMLDialogElement>('leave-dialog'),
-  leaveUrl: $<HTMLTextAreaElement>('leave-url'),
+  leaveUrl: $('leave-url'),
   leaveMismatch: $('leave-mismatch'),
   remoteImgDialog: $<HTMLDialogElement>('remote-img-dialog'),
   remoteImgUrl: $<HTMLTextAreaElement>('remote-img-url'),
   aboutDialog: $<HTMLDialogElement>('about-dialog'),
-  associateDialog: $<HTMLDialogElement>('associate-dialog'),
   assocOfferDialog: $<HTMLDialogElement>('assoc-offer-dialog'),
   pngTargetDialog: $<HTMLDialogElement>('png-target-dialog'),
   toasts: $('toasts'),
-  findbar: $('findbar'),
-  findInput: $<HTMLInputElement>('find-input'),
-  findCount: $('find-count'),
   linkbar: $('linkbar')
 };
 
@@ -107,14 +109,24 @@ function setDocButtonsEnabled(enabled: boolean): void {
   }
 }
 
+let search: ReturnType<typeof setupFindBar>;
+
 function resetDocument(): void {
+  if (currentDoc) setMore(false);
   currentDoc = null;
   includePath.checked = false;
   pendingLeaveUrl = '';
+  el.leaveUrl.replaceChildren();
+  $('link-host').replaceChildren();
+  el.leaveMismatch.replaceChildren();
   pendingRemoteImg = null;
-  clearTimeout(findDebounce);
+  setReputation(null);
+  clearReader();
+  $('reader').hidden = $('reader-status').hidden = true;
+  $<HTMLDialogElement>('dest-dialog').close();
+  $('dest-links').replaceChildren();
   closeExportMenu();
-  closeFindBar();
+  search.closeFindBar();
   for (const dialog of [el.forensicsDialog, el.leaveDialog, el.remoteImgDialog, el.pngDialog,
     el.pngTargetDialog, $<HTMLDialogElement>('headers-panel')]) dialog.close();
   el.linkbar.hidden = true;
@@ -155,6 +167,10 @@ function showError(result: Extract<LoadResult, { ok: false }>): void {
 function showDocument(doc: MsgDocument): void {
   resetDocument();
   currentDoc = doc;
+  $('reader').hidden = $('reader-status').hidden = false;
+  setReputation(doc);
+  setMessage(doc, doc.sourcePath.split(/[\\/]/).pop() ?? '');
+  el.header.scrollTop = 0;
   el.emptyState.hidden = true;
   el.errorState.hidden = true;
   setDocButtonsEnabled(true);
@@ -377,7 +393,7 @@ async function openForensicsDialog(): Promise<void> {
         api.copyText(byId.get(a.id)!);
         toast(t('toast.copied', { what: a.fileName }));
       });
-      row.append(name, value);
+      row.append(name, value, reputationButton(byId.get(a.id)!, true));
       return row;
     });
 
@@ -507,7 +523,7 @@ function makeChip(a: MsgAttachmentMeta): HTMLElement {
   chip.title = `${a.fileName} — ${t('attachments.dragHint')}`;
   chip.addEventListener('click', () => api.showAttachmentMenu(a.id));
   chip.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') api.showAttachmentMenu(a.id);
+    if (e.target === chip && e.key === 'Enter') api.showAttachmentMenu(a.id);
   });
   // Arrastrar el chip fuera de la app: el drag nativo lo inicia el proceso main
   // (se cancela el DnD HTML para no soltar el adjunto sobre la propia ventana).
@@ -558,7 +574,7 @@ function makeChip(a: MsgAttachmentMeta): HTMLElement {
     e.stopPropagation();
     void saveAttachments([a.id]);
   });
-  chip.append(saveBtn);
+  chip.append(attachmentButton(a.id, a.fileName), saveBtn);
   return chip;
 }
 
@@ -596,6 +612,49 @@ function renderAttachments(attachments: MsgAttachmentMeta[]): void {
 // Cuerpo (FR-08): se sanitiza aquí (DOM nativo) y se pinta en iframe sandbox + CSP
 // ---------------------------------------------------------------------------
 
+function inspectDestinations(doc: Document): void {
+  for (const node of doc.querySelectorAll('[data-redirect-ok]')) {
+    node.removeAttribute('data-redirect-ok');
+    node.removeAttribute('title');
+  }
+  const destinations = [];
+  const risks = [];
+  $('dest-links').replaceChildren();
+  for (const anchor of doc.querySelectorAll('a[href]')) {
+    const link = inspectAnchor(anchor);
+    if (!link) continue;
+    destinations.push(link);
+    markRoute(anchor, link);
+    if (!warningNeeded(link)) continue;
+    risks.push(link);
+    const pair = document.createElement('p');
+    const url = document.createElement('code');
+    renderAddress(url, link);
+    if (!link.unresolved) pair.append((link.mismatch ? link.shown : link.lookalike) + ' → ' + link.real);
+    pair.append(url);
+    pair.append(reputationButton(link.destination ?? link.url, false));
+    $('dest-links').append(pair);
+  }
+  setReputation(currentDoc, destinations);
+  showRisks(risks);
+  $('notice').scrollTop = 0;
+}
+
+async function refreshRules(): Promise<void> {
+  const snapshot = rules;
+  const doc = currentDoc;
+  const body = el.bodyFrame.contentDocument;
+  if (!doc || !body) return;
+  clearLinkDiscrepancies(body);
+  inspectDestinations(body);
+  applyMismatchState();
+  const signals = await api.refreshSignals();
+  if (currentDoc !== doc || snapshot !== rules) return;
+  if (!signals) return toast(t('reader.refreshError'), undefined, true);
+  doc.signals = signals;
+  renderForensics(doc);
+}
+
 function renderBody(rawHtml: string): void {
   const sanitizedHtml = sanitizeEmailHtml(rawHtml);
   // FR-02b: los eventos de arrastre no cruzan al padre; se enganchan dentro.
@@ -605,7 +664,9 @@ function renderBody(rawHtml: string): void {
     if (!doc) return;
     // Los clics dentro del iframe no llegan al documento padre: hay que cerrar
     // aquí los menús desplegables abiertos (p. ej. Exportar).
-    doc.addEventListener('mousedown', () => closeExportMenu());
+    doc.addEventListener('mousedown', () => { closeExportMenu(); setMore(false); });
+    inspectDestinations(doc);
+    setImages(doc.querySelectorAll('img[data-blocked-src]').length);
     doc.addEventListener('dragover', (e) => e.preventDefault());
     doc.addEventListener('drop', (e) => {
       e.preventDefault();
@@ -627,13 +688,7 @@ function renderBody(rawHtml: string): void {
       }
     });
     // Esc y Ctrl+F también con el foco dentro del iframe.
-    doc.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !el.findbar.hidden) closeFindBar();
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        openFindBar();
-      }
-    });
+    doc.addEventListener('keydown', search.shortcut);
     doc.addEventListener('click', (e) => {
       const target = e.target as Element | null;
       // Imagen remota bloqueada: ofrecer cargarla con aviso de rastreo.
@@ -644,6 +699,7 @@ function renderBody(rawHtml: string): void {
         return;
       }
       // Advertencia anti-phishing: salir del visor requiere confirmación.
+      el.linkbar.hidden = true;
       const a = target?.closest?.('a[href]');
       if (!a) return;
       e.preventDefault();
@@ -652,10 +708,7 @@ function renderBody(rawHtml: string): void {
       if (!/^(https?:|mailto:)/i.test(href)) return;
       const link = inspectAnchor(a);
       if (!link && !/^mailto:/i.test(href)) return;
-      confirmLeave(link?.url ?? href, {
-        deceptive: link?.mismatch ? link : null,
-        homograph: link?.lookalike || null
-      });
+      confirmLeave(link?.url ?? href, link);
     });
     applyMismatchState();
     applyLinkState();
@@ -668,12 +721,15 @@ function renderBody(rawHtml: string): void {
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <style>
-  body { margin: 16px; background: #fff; color: #1a1a1a;
-         font-family: system-ui, sans-serif; font-size: 14px; }
+  body { margin: 20px 0; background: #fff; color: #172f3b;
+         font: 17px/1.6 Georgia, serif; overflow-wrap: anywhere; }
+  a { color: #086858; }
+  img { max-width: 100%; }
   mark.__find { background: #ffe066; color: inherit; padding: 0; }
   mark.__find.__find-active { background: #ff9632; outline: 2px solid #ff9632; }
   body.__nolinks a { pointer-events: none; opacity: 0.55; text-decoration: line-through; }
   /* Anti-phishing: el texto del enlace muestra un dominio distinto al real. */
+  ${routeBadge}
   a.__link-mismatch {
     outline: 2px solid #d93025; outline-offset: 1px; border-radius: 2px;
     background: #fde7e6; text-decoration: underline wavy #d93025;
@@ -706,7 +762,7 @@ function renderBody(rawHtml: string): void {
 
 function inspectAnchor(a: Element) {
   const label = a.textContent?.trim() || a.querySelector('img')?.alt || '';
-  return inspectLink(a.getAttribute('href') ?? '', label);
+  return inspectLink(a.getAttribute('href') ?? '', label, rules);
 }
 
 /** Resaltado de enlaces engañosos: desactivado por defecto, activable como Unlink. */
@@ -770,16 +826,6 @@ function openAboutDialog(): void {
   el.aboutDialog.showModal();
 }
 
-/** Diálogo "Asociar tipos de archivo" in-app. En macOS muestra instrucciones. */
-function openAssociateDialog(): void {
-  const mac = appInfo.platform === 'darwin';
-  $('associate-intro').textContent = mac ? t('associate.macIntro') : t('associate.intro');
-  $('associate-types').hidden = mac;
-  $('btn-associate-cancel').hidden = mac;
-  $('btn-associate-confirm').textContent = mac ? t('associate.macClose') : t('associate.confirm');
-  el.associateDialog.showModal();
-}
-
 /**
  * Al inicio: si los tipos de correo no están asociados, ofrece asociarlos.
  * main decide cuándo procede (solo ventana principal, Linux, no descartado).
@@ -809,24 +855,27 @@ let pendingLeaveUrl = '';
  * homográfico (host IDN que imita letras latinas con otra escritura), el mismo
  * diálogo lo explica.
  */
-function confirmLeave(
-  url: string,
-  warn: { deceptive: { shown: string; real: string } | null; homograph: string | null }
-): void {
+function confirmLeave(url: string, link: ReturnType<typeof inspectLink>): void {
   pendingLeaveUrl = url;
-  el.leaveUrl.value = url;
-  el.leaveUrl.scrollTop = 0;
+  $('link-host').hidden = !link;
+  if (link) renderAddress(el.leaveUrl, link, $('link-host'));
+  else {
+    // mailto: no tiene un host web.
+    $('link-host').replaceChildren();
+    el.leaveUrl.textContent = url;
+    el.leaveUrl.scrollTop = 0;
+  }
   const lines: string[] = [];
-  if (warn.homograph) {
+  if (link?.lookalike) {
     lines.push(
-      `⚠ ${t('link.homograph')}: ${t('link.looksLike')} «${warn.homograph}». ` +
+      `⚠ ${t('link.homograph')}: ${t('link.looksLike')} «${link.lookalike}». ` +
         `${t('leave.homographExplain')}`
     );
   }
-  if (warn.deceptive) {
+  if (link?.mismatch) {
     lines.push(
-      `⚠ ${t('link.mismatch')}: ${t('link.shows')} «${warn.deceptive.shown}» · ` +
-        `${t('link.goesTo')} ${warn.deceptive.real}. ${t('leave.mismatchExplain')}`
+      `⚠ ${t('link.mismatch')}: ${t('link.shows')} «${link.shown}» · ` +
+        `${t('link.goesTo')} ${link.real}. ${t('leave.mismatchExplain')}`
     );
   }
   el.leaveMismatch.hidden = lines.length === 0;
@@ -865,6 +914,9 @@ function loadPendingRemoteImage(): void {
     if (res.ok) {
       img.setAttribute('src', res.dataUri);
       img.removeAttribute('data-blocked-src');
+      if (img.ownerDocument === el.bodyFrame.contentDocument) {
+        setImages(img.ownerDocument.querySelectorAll('img[data-blocked-src]').length);
+      }
       img.removeAttribute('title');
     } else {
       const reason =
@@ -1018,117 +1070,56 @@ function askPngTruncation(contentHeight: number): void {
 }
 
 // ---------------------------------------------------------------------------
-// Búsqueda en el mensaje (Ctrl+F): findInPage nativo vía main
+// Controles del lector
 // ---------------------------------------------------------------------------
-
-let findDebounce: ReturnType<typeof setTimeout> | undefined;
-let findMarks: HTMLElement[] = [];
-let findActive = -1;
-
-function openFindBar(): void {
-  if (el.viewer.hidden) return;
-  el.findbar.hidden = false;
-  el.findInput.focus();
-  el.findInput.select();
+function setMore(open: boolean): void {
+  $('more-panel').hidden = !open;
+  $('more').setAttribute('aria-expanded', String(open));
 }
 
-function closeFindBar(): void {
-  el.findbar.hidden = true;
-  el.findCount.textContent = '';
-  clearSearch();
-}
-
-/** Deshace los <mark> dejando el DOM del cuerpo como estaba. */
-function clearSearch(): void {
-  const doc = el.bodyFrame.contentDocument;
-  findMarks = [];
-  findActive = -1;
-  if (!doc) return;
-  for (const mark of Array.from(doc.querySelectorAll('mark.__find'))) {
-    const parent = mark.parentNode;
-    if (!parent) continue;
-    parent.replaceChild(doc.createTextNode(mark.textContent ?? ''), mark);
-    parent.normalize();
+function setupToolbar(): void {
+  $<HTMLImageElement>('logo').src = iconToolbar;
+  $('toolbar').ariaLabel = t('reader.toolbar');
+  $('btn-open').append(t('reader.open'));
+  $('btn-find').append(t('reader.find'));
+  $('btn-review').textContent = t('reader.batch');
+  $('more').textContent = '•••  ' + t('reader.more');
+  $('more').ariaLabel = t('reader.more');
+  for (const button of $('more-panel').querySelectorAll('button[title]')) {
+    button.append(t('reader.' + button.id.slice(4)));
   }
-}
-
-/**
- * Búsqueda propia en el cuerpo: envuelve coincidencias en <mark> y desplaza
- * la activa a la vista (el findInPage nativo no garantiza el scroll dentro
- * del iframe). Coincidencias por nodo de texto, sin cruzar etiquetas.
- */
-function searchInBody(query: string): void {
-  clearSearch();
-  const doc = el.bodyFrame.contentDocument;
-  if (!doc || !query) {
-    el.findCount.textContent = '';
-    return;
-  }
-  const needle = query.toLowerCase();
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-  const textNodes: Text[] = [];
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) textNodes.push(n as Text);
-
-  for (const node of textNodes) {
-    const text = node.textContent ?? '';
-    const lower = text.toLowerCase();
-    let from = 0;
-    let idx = lower.indexOf(needle, from);
-    if (idx === -1) continue;
-    const frag = doc.createDocumentFragment();
-    let last = 0;
-    while (idx !== -1 && findMarks.length < 5000) {
-      frag.append(doc.createTextNode(text.slice(last, idx)));
-      const mark = doc.createElement('mark');
-      mark.className = '__find';
-      mark.textContent = text.slice(idx, idx + query.length);
-      frag.append(mark);
-      findMarks.push(mark);
-      last = idx + query.length;
-      from = last;
-      idx = lower.indexOf(needle, from);
-    }
-    frag.append(doc.createTextNode(text.slice(last)));
-    node.parentNode?.replaceChild(frag, node);
-  }
-  if (findMarks.length > 0) setActiveMatch(0);
-  else el.findCount.textContent = t('find.count', { a: 0, n: 0 });
-}
-
-/** Activa la coincidencia i, la resalta y la centra en el visor. */
-function setActiveMatch(i: number): void {
-  if (findMarks.length === 0) return;
-  if (findActive >= 0) findMarks[findActive]?.classList.remove('__find-active');
-  findActive = ((i % findMarks.length) + findMarks.length) % findMarks.length;
-  const mark = findMarks[findActive]!;
-  mark.classList.add('__find-active');
-  mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  el.findCount.textContent = t('find.count', { a: findActive + 1, n: findMarks.length });
-}
-
-function setupFindBar(): void {
-  // Además del acelerador del menú: garantiza Ctrl/Cmd+F aunque el foco
-  // esté en cualquier parte del documento.
-  document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-      e.preventDefault();
-      openFindBar();
-    } else if (e.key === 'Escape' && !el.findbar.hidden) {
-      closeFindBar();
+  $<HTMLButtonElement>('more').disabled = false;
+  $('more').onclick = () => setMore(Boolean($('more-panel').hidden));
+  $('more-panel').addEventListener('focusout', e => {
+    if (e.relatedTarget instanceof Node && !$('more-panel').contains(e.relatedTarget) && e.relatedTarget !== $('more')) {
+      setMore(false);
     }
   });
-  el.findInput.addEventListener('input', () => {
-    clearTimeout(findDebounce);
-    const text = el.findInput.value;
-    findDebounce = setTimeout(() => searchInBody(text), 150);
+  $('more-panel').addEventListener('click', e => {
+    if ((e.target as Element).closest('button')) {
+      setMore(false);
+      $('more').focus();
+    }
+  }, true);
+  document.addEventListener('click', e => {
+    if (!(e.target as Element).closest('.more-wrap')) setMore(false);
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('more-panel').hidden) {
+      setMore(false);
+      $('more').focus();
+    }
   });
-  el.findInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') setActiveMatch(findActive + (e.shiftKey ? -1 : 1));
-    else if (e.key === 'Escape') closeFindBar();
-  });
-  $('find-next').addEventListener('click', () => setActiveMatch(findActive + 1));
-  $('find-prev').addEventListener('click', () => setActiveMatch(findActive - 1));
-  $('find-close').addEventListener('click', closeFindBar);
+  const dialog = $<HTMLDialogElement>('dest-dialog');
+  $('dest-title').textContent = t('reader.links');
+  $('dest-close').textContent = t('forensics.close');
+  $('dest-close').onclick = () => dialog.close();
+  $('dest-analysis').textContent = t('reader.analysis');
+  $('dest-analysis').onclick = () => {
+    dialog.close();
+    void openForensicsDialog();
+  };
+  $('details').onclick = () => dialog.showModal();
 }
 
 // ---------------------------------------------------------------------------
@@ -1269,6 +1260,15 @@ function setupDragAndDrop(): void {
 
 async function init(): Promise<void> {
   initI18n(await api.getLocale());
+  document.documentElement.lang = locale().startsWith('es') ? 'es' : 'en';
+  search = setupFindBar(
+    () => el.viewer.hidden ? null : el.bodyFrame.contentDocument?.body ?? null,
+    (a, n) => t('find.count', { a, n })
+  );
+
+  initReader();
+  await initRedirects(api, () => void refreshRules(), true);
+  initReputation(url => api.openExternal(url), () => api.attachmentHashes());
   setupReview(() => currentDoc);
   appInfo = await api.getAppInfo();
   document.title = t('app.title');
@@ -1313,9 +1313,7 @@ async function init(): Promise<void> {
   $('forensics-route-hint').textContent = t('forensics.route.hint');
   $('forensics-hashes-title').textContent = t('forensics.hashes');
   $('btn-forensics-close').textContent = t('forensics.close');
-  $('associate-icon').innerHTML = ICONS.open;
-  $('associate-title').textContent = t('associate.title');
-  $('btn-associate-cancel').textContent = t('associate.cancel');
+  const openAssociateDialog = setupAssociations(api, 'Full');
   $('assoc-offer-icon').innerHTML = ICONS.open;
   $('assoc-offer-title').textContent = t('assocOffer.title');
   $('assoc-offer-body').textContent = t('assocOffer.body');
@@ -1354,10 +1352,6 @@ async function init(): Promise<void> {
   });
   $('btn-open').addEventListener('click', () => void openDialog());
   $('btn-save-as').addEventListener('click', () => void doSaveAs());
-  $('btn-find').addEventListener('click', () => {
-    if (el.findbar.hidden) openFindBar();
-    else closeFindBar();
-  });
   $('btn-copy').addEventListener('click', () => copyBody());
   $('btn-zoom-in').addEventListener('click', () => changeBodyZoom(1));
   $('btn-zoom-out').addEventListener('click', () => changeBodyZoom(-1));
@@ -1441,19 +1435,13 @@ async function init(): Promise<void> {
     egg.replaceChildren(b, document.createTextNode(t('about.eggDetail')));
     egg.hidden = false;
   });
-  $('btn-associate-cancel').addEventListener('click', () => el.associateDialog.close());
-  $('btn-associate-confirm').addEventListener('click', () => {
-    el.associateDialog.close();
-    if (appInfo.platform === 'darwin') return; // macOS: solo instrucciones
-    const exts = Array.from(
-      el.associateDialog.querySelectorAll<HTMLInputElement>('input:checked')
-    ).map((c) => c.value);
-    if (exts.length > 0) api.associateTypes(exts);
-  });
   $('btn-assoc-offer-yes').addEventListener('click', () => {
     el.assocOfferDialog.close();
     // Asociar los tres tipos de correo de una vez.
-    api.associateTypes(['msg', 'eml', 'emlx']);
+    void api.associateTypes(['msg', 'eml', 'emlx']).then(status => {
+      if (status.associated.length === 3) toast(t('associate.done'));
+      else openAssociateDialog();
+    }).catch(openAssociateDialog);
   });
   $('btn-assoc-offer-no').addEventListener('click', () => {
     el.assocOfferDialog.close();
@@ -1487,7 +1475,7 @@ async function init(): Promise<void> {
   $('btn-png-cancel').addEventListener('click', () => el.pngDialog.close());
 
   setupDragAndDrop();
-  setupFindBar();
+  setupToolbar();
 
   // FR-03: documentos abiertos por argv / open-file / segunda instancia.
   api.onDocumentLoaded(applyResult);
@@ -1501,7 +1489,7 @@ async function init(): Promise<void> {
           toast(`${t('toast.printError')}: ${r.detail ?? ''}`, undefined, true);
         }
       });
-    } else if (action.type === 'find') openFindBar();
+    } else if (action.type === 'find') search.openFindBar();
     else if (action.type === 'save-as') void doSaveAs();
     else if (action.type === 'zoom') changeBodyZoom(action.delta);
     else if (action.type === 'source') api.viewSource();

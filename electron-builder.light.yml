@@ -1,3 +1,4 @@
+afterPack: scripts/pack-associations.mjs
 appId: io.github.oscarhenriquez.msgeater.light
 productName: MsgEater Light
 toolsets:

@@ -1,3 +1,4 @@
+import type { Rule } from '@shared/redirects';
 import { parentPort } from 'node:worker_threads';
 import { basename } from 'node:path';
 import { parseAny } from './parser/AnyMessage';
@@ -5,7 +6,7 @@ import { readMessageFile } from './parser/input';
 import { computeSignals } from './forensic-analysis';
 import type { ReviewRow } from '@shared/review';
 
-export async function summarize(path: string): Promise<ReviewRow> {
+export async function summarize(path: string, rules: Rule[] = []): Promise<ReviewRow> {
   const row: ReviewRow = { file: basename(path), subject: '', from: '', attachments: 0, signals: 0, high: 0 };
   try {
     const input = await readMessageFile(path, true);
@@ -13,7 +14,7 @@ export async function summarize(path: string): Promise<ReviewRow> {
     const result = await parseAny(input.buffer, path);
     if (!result.ok) return { ...row, error: result.error.code };
     const { metadata, attachments } = result.document;
-    const signals = computeSignals(result.document);
+    const signals = computeSignals(result.document, rules);
     return {
       file: row.file,
       subject: metadata.subject.slice(0, 512),
@@ -29,4 +30,4 @@ export async function summarize(path: string): Promise<ReviewRow> {
   }
 }
 
-parentPort?.on('message', async (path: string) => parentPort?.postMessage(await summarize(path)));
+parentPort?.on('message', async ({path, rules}: {path:string; rules:Rule[]}) => parentPort?.postMessage(await summarize(path, rules)));

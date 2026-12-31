@@ -1,3 +1,4 @@
+import { currentRules } from './redirects';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { LoadResult } from '@shared/types';
@@ -38,7 +39,7 @@ function submit(job: Omit<ParseJob, 'id'>): Promise<ParseReply> {
     const id = nextId++;
     pending.set(id, resolve);
     try {
-      getWorker().postMessage({ ...job, id });
+      getWorker().postMessage({ ...job, id, rules: currentRules() });
     } catch (err) {
       pending.delete(id);
       resolve({ id, result: { ok: false, error: { code: 'parse-error', detail: String(err) } } });

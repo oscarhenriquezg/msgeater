@@ -12,6 +12,10 @@ import type {
  */
 
 const api: MsgEaterApi & { openDroppedFile(file: File): Promise<LoadResult> } = {
+  getRules: () => ipcRenderer.invoke('redirects:get'),
+  saveRules: (rules, previous) => ipcRenderer.invoke('redirects:save', rules, previous),
+  onRulesChanged: cb => { ipcRenderer.on('redirects:changed', () => cb()); },
+  refreshSignals: () => ipcRenderer.invoke('redirects:signals'),
   selectBatch: folder => ipcRenderer.invoke('review:select', folder),
   nextBatch: () => ipcRenderer.invoke('review:next'),
   stopBatch: () => ipcRenderer.invoke('review:stop'),
@@ -36,7 +40,8 @@ const api: MsgEaterApi & { openDroppedFile(file: File): Promise<LoadResult> } = 
   clearDocument: () => ipcRenderer.invoke('clear-document'),
   viewSource: () => ipcRenderer.send('view-source'),
   getAppInfo: () => ipcRenderer.invoke('get-app-info'),
-  associateTypes: (exts) => ipcRenderer.send('associate-types', exts),
+  associationStatus: () => ipcRenderer.invoke('association-status'),
+  associateTypes: exts => ipcRenderer.invoke('associate-types', exts),
   checkAssociation: () => ipcRenderer.invoke('check-association'),
   dismissAssociationOffer: () => ipcRenderer.send('dismiss-association-offer'),
   openExternal: (url) => ipcRenderer.send('open-external', url),

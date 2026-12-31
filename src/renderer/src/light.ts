@@ -1,4 +1,9 @@
-import { activateControls, clearControls, collectControls, desktop, updateFormatNote } from './light-controls';
+import { setupAssociations } from './associations';
+import { setupFindBar } from './find';
+import { initReader, clearReader, setMessage } from './reader';
+import { attachmentButton, initReputation, setReputation } from './reputation';
+import { routeBadge, initRedirects } from './redirects';
+import { refreshLinks, destinations, listLinks, activateControls, clearControls, collectControls, desktop, updateFormatNote } from './light-controls';
 import type { LoadResult, MsgDocument } from '@shared/types';
 import { sanitizeEmailHtml } from './sanitize';
 
@@ -16,8 +21,30 @@ const formatButton = byId('show-format');
 readButton.textContent = tr('Lectura', 'Reader');
 formatButton.textContent = tr('Formato original', 'Original layout');
 let formatted = '';
+initReader();
+if (desktop?.onAssociate) desktop.onAssociate(setupAssociations(desktop, 'Light'));
+const badgeStyle = document.createElement('style');
+badgeStyle.textContent = '#reading ' + routeBadge;
+document.head.append(badgeStyle);
+let current: MsgDocument | null = null;
+const ready = initRedirects(desktop, () => {
+  refreshLinks();
+  setReputation(current, destinations());
+});
+initReputation(url => {
+  if (desktop) return desktop.openExternal(url);
+  window.open(url, '_blank', 'noopener,noreferrer');
+});
+byId('details').onclick = () => listLinks(true);
+byId('btn-find').append(tr('Buscar', 'Find'));
+const { closeFindBar, shortcut } = setupFindBar(
+  () => byId('reader').hidden ? null : frame.hidden ? reading : frame.contentDocument?.body ?? null,
+  (a, n) => a + tr(' de ', ' of ') + n
+);
+frame.addEventListener('load', () => frame.contentDocument?.addEventListener('keydown', shortcut));
 
 function showFormat(show: boolean): void {
+  closeFindBar();
   reading.hidden = show;
   frame.hidden = !show;
   updateFormatNote();
@@ -34,7 +61,7 @@ byId('local').textContent = tr('Lectura local', 'Local viewer');
 byId('title').textContent = tr('Abre un correo', 'Open an email');
 byId('hint').textContent = tr('Arrastra aquí un archivo MSG, EML o EMLX.', 'Drop one MSG, EML or EMLX file here.');
 byId('info').textContent = tr('Hasta 50 MiB · Sin historial de mensajes · Enlaces desactivados', 'Up to 50 MiB · No message history · Links disabled');
-byId('open').textContent = tr('Abrir otro', 'Open another');
+byId('open').append(tr('Abrir', 'Open'));
 byId('close').textContent = tr('Cerrar', 'Close');
 byId('choose').textContent = tr('Elegir archivo', 'Choose file');
 
@@ -46,6 +73,9 @@ function stop(): void {
 
 function reset(message = ''): void {
   stop();
+  current = null;
+  setReputation(null);
+  clearReader();
   clearControls();
   formatted = '';
   frame.removeAttribute('srcdoc');
@@ -55,7 +85,7 @@ function reset(message = ''): void {
   document.querySelector('dl')!.replaceChildren();
   byId('files').replaceChildren();
   byId('landing').hidden = false;
-  for (const id of ['open', 'reader', 'close']) byId(id).hidden = true;
+  for (const id of ['open', 'reader', 'close', 'btn-find']) byId(id).hidden = true;
   status.textContent = message;
 }
 
@@ -118,7 +148,10 @@ function buildReading(body: HTMLElement): void {
   reading.replaceChildren(output);
 }
 
-function render(doc: MsgDocument): void {
+function render(doc: MsgDocument, name: string): void {
+  current = doc;
+  setMessage(doc, name);
+  document.querySelector('header')!.scrollTop = 0;
   const { subject, from, recipients, sentDate } = doc.metadata;
   const list = document.querySelector('dl')!;
   function row(key: string, value: string): void {
@@ -140,6 +173,7 @@ function render(doc: MsgDocument): void {
   for (const a of doc.attachments.filter(a => !a.isInline)) {
     const chip = document.createElement('span');
     chip.textContent = a.fileName + ' · ' + a.size.toLocaleString() + ' B';
+    chip.append(attachmentButton(a.id, a.fileName));
     byId('files').append(chip);
   }
   // El documento se mantiene inerte mientras quitamos también enlaces SVG y mapas.
@@ -152,18 +186,22 @@ function render(doc: MsgDocument): void {
   }
   buildReading(clean.body);
   activateControls();
+  setReputation(doc, destinations());
   for (const img of clean.querySelectorAll('img[data-blocked-src]')) {
     img.replaceWith(document.createTextNode(tr('[Imagen remota bloqueada]', '[Remote image blocked]')));
   }
   formatted = `<!doctype html><meta http-equiv="Content-Security-Policy"
     content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <style>body{margin:24px;color:#172135;font:15px/1.55 system-ui;overflow-wrap:anywhere}img{max-width:100%}
+    mark.__find-active{background:#ff9632;color:black}
     [data-light-link]{cursor:pointer;text-decoration:underline!important;color:#125ac5!important}
     [data-light-link][aria-disabled=true]{cursor:text;text-decoration:underline dotted!important}
+    ${routeBadge}
     [data-alert]{color:#973706!important;background:#fff3db!important}img[data-light-image]{cursor:pointer}</style>` +
     clean.head.innerHTML + clean.body.outerHTML;
+  showFormat(true);
   byId('landing').hidden = true;
-  for (const id of ['open', 'reader', 'close']) byId(id).hidden = false;
+  for (const id of ['open', 'reader', 'close', 'btn-find']) byId(id).hidden = false;
 }
 
 function open(files: FileList | File[] | null): void {
@@ -175,12 +213,13 @@ function open(files: FileList | File[] | null): void {
   const failure = tr('No se pudo leer este correo. Prueba con otro archivo.', 'Cannot read this message. Try a different file.');
   try {
     const active = worker = new Worker(workerUrl);
-    active.onmessage = ({ data }: MessageEvent<LoadResult>) => {
+    active.onmessage = async ({ data }: MessageEvent<LoadResult>) => {
+      await ready;
       if (worker !== active) return;
       stop();
       if (data.ok) {
         status.textContent = '';
-        try { render(data.document); } catch { reset(failure); }
+        try { render(data.document, file.name); } catch { reset(failure); }
       }
       else reset(data.error.code === 'encrypted' ? tr('El mensaje está cifrado.', 'This message is encrypted.') : failure);
     };

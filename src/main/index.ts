@@ -1,3 +1,4 @@
+import { registerRules } from './redirects';
 import { clearBatch, registerReview } from './review';
 import { fetchImage } from './remote-images';
 import { fileArgument } from './light-file';
@@ -39,7 +40,7 @@ import { APP_ICON_PATH, REPO_URL, installContextMenu, installMenu, setExportEnab
 import {
   fileTypesAssociated,
   isAssocPromptDismissed,
-  registerFileTypes,
+  registerAssociations,
   setAssocPromptDismissed
 } from './associate';
 import { MAX_EMBEDDED_DEPTH } from './parser/limits';
@@ -452,6 +453,15 @@ function refreshMenu(): void {
 
 function registerIpc(): void {
   registerReview(openDocument);
+  registerRules(e => e.senderFrame === e.sender.mainFrame && !sourceDocs.has(e.sender.id));
+  ipcMain.handle('redirects:signals', async e => {
+    const state = docs.get(e.sender.id);
+    if (!state || e.senderFrame !== e.sender.mainFrame) return null;
+    const result = await parseBytes(state.buffer, state.document.sourcePath);
+    if (!result.ok || docs.get(e.sender.id) !== state) return null;
+    state.document.signals = result.document.signals ?? [];
+    return state.document.signals;
+  });
   ipcMain.handle('dialog:open', async (e): Promise<LoadResult | null> => {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!win) return null;
@@ -781,11 +791,8 @@ function registerIpc(): void {
     platform: process.platform
   }));
 
-  // Asociación de tipos elegida en el diálogo in-app (FR-01).
-  ipcMain.on('associate-types', (e, exts: string[]) => {
-    if (!Array.isArray(exts) || exts.length === 0) return;
-    void registerFileTypes(exts, BrowserWindow.fromWebContents(e.sender));
-  });
+  registerAssociations('full', e => e.senderFrame === e.sender.mainFrame &&
+    (e.sender === mainWindow?.webContents || docs.has(e.sender.id)));
 
   // Al inicio el renderer pregunta si debe ofrecer asociar los tipos de correo.
   // Solo en la ventana principal, en Linux, si no están ya asociados y el

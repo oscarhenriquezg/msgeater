@@ -2,6 +2,30 @@
 
 Todos los cambios notables de este proyecto se documentan en este archivo.
 
+## [0.10.0] - 2026-12-31
+
+### Full y Light
+
+- Nueva interfaz de lectura con búsqueda mediante Ctrl+F o Cmd+F, resumen
+  de adjuntos e imágenes bloqueadas y revisión de enlaces sin abrirlos.
+- El diálogo de apertura destaca el dominio registrable. Puedes autorizar
+  intermediarios como Microsoft Safe Links y comparar el destino declarado
+  con el texto del mensaje. La autorización solo cubre al intermediario.
+- Consulta manual de VirusTotal mediante la huella SHA-256 calculada en el
+  equipo. El visor permite copiar enlaces y abrir el formulario vacío.
+  No sube archivos ni envía direcciones automáticamente.
+- En macOS y Linux, elige qué edición abre cada formato desde
+  **Archivo → Asociar tipos de archivo…**.
+- El instalador identifica la versión anterior, pide permiso para reemplazarla
+  y ofrece retirar duplicados de la misma edición con otra confirmación.
+
+### Cambios por edición
+
+- Light abre los mensajes en **Formato original** y ofrece **Lectura** a
+  su derecha, tanto en escritorio como en el HTML portátil.
+- Full agrupa las acciones secundarias en **Más**, permite intercambiar
+  reglas de redirección en JSON y las aplica a la revisión por lotes.
+
 ## [0.9.0] - 2026-12-31
 
 ### Añadido

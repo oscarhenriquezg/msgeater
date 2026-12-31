@@ -1,18 +1,20 @@
 # MsgEater Light y Full
 
-Full y Light comparten la versión **0.9.0**. Full mantiene el identificador de MsgEater y puede actualizar la versión 0.8.0 instalada. Light tiene un identificador y un ejecutable independientes. Ambas ediciones pueden convivir.
+Full y Light comparten la versión **0.10.0**. Full mantiene el identificador de MsgEater y puede actualizar instalaciones anteriores. Light tiene un identificador y un ejecutable independientes. Ambas ediciones pueden convivir.
 
 ## Qué edición elegir
 
 | Necesidad | Light | Full |
 |---|---|---|
-| Abrir un correo recibido en un ticket | Abrir con, menú o arrastre | Doble clic con asociación, menú o arrastre |
+| Abrir un correo recibido en un ticket | Doble clic con asociación, menú o arrastre | Doble clic con asociación, menú o arrastre |
 | Leer MSG, EML y EMLX | Un archivo a la vez, hasta 50 MiB | Visor de escritorio, límites propios del analizador por formato |
 | Leer HTML, RTF de Outlook, texto e imágenes incrustadas | Sí | Sí |
 | Consultar remitente, destinatarios y fecha | Sí | Sí |
-| Consultar adjuntos | Nombre y tamaño | Guardar, abrir, inspeccionar macros y calcular SHA-256 |
+| Consultar adjuntos | Nombre, tamaño y SHA-256 | Guardar, abrir, inspeccionar macros y calcular SHA-256 |
 | Enlaces e imágenes remotas | Bloqueo inicial, avisos de suplantación, confirmación de enlaces y selección de imágenes | Confirmación antes de abrir enlaces o descargar imágenes externas |
-| Buscar texto | Solo en la variante HTML, con la búsqueda del navegador | Buscador integrado |
+| Buscar texto | Buscador integrado en ambas vistas | Buscador integrado |
+| Consultar VirusTotal | Huella y enlaces con intervención del usuario | Huella y enlaces con intervención del usuario |
+| Redirecciones de confianza | Reglas locales | Reglas locales, intercambio JSON y lotes |
 | Revisar cabeceras, ruta, origen e indicadores | Fuera de alcance | Panel de cabeceras, análisis y vista de código |
 | Revisar varios archivos | Fuera de alcance | Lotes gráficos y analizador por consola |
 | Generar informes o exportar | Fuera de alcance | JSON del lote y nueve formatos para mensajes individuales |
@@ -39,9 +41,9 @@ SHA-256 del paquete de la edición elegida antes de usarlo.
 ## Light · cómo leer un mensaje
 
 1. Usa **Abrir con → MsgEater Light**, arrastra un archivo o presiona ⌘O en Mac o Ctrl+O en Linux. El lector trabaja con un mensaje de hasta 50 MiB y espera hasta 30 segundos por el análisis.
-2. **Lectura** reconstruye el cuerpo, las listas y las imágenes incorporadas sin aplicar los estilos del remitente. **Formato original** conserva parte del diseño en un marco aislado sin scripts. Ambas vistas reciben HTML filtrado con DOMPurify.
+2. El visor abre el mensaje en **Formato original** por defecto. **Lectura** reconstruye el cuerpo, las listas y las imágenes incorporadas sin aplicar los estilos del remitente. **Formato original** conserva parte del diseño en un marco aislado sin scripts. Ambas vistas reciben HTML filtrado con DOMPurify.
 3. **Elegir imágenes** aparece cuando el correo incluye imágenes externas. Revisa el dominio y la dirección, marca las imágenes que desees o todas las disponibles y pulsa **Cargar selección**. Las direcciones repetidas se descargan una vez. El botón Cancelar mantiene el bloqueo. Descargar puede revelar tu IP y confirmar que abriste el mensaje.
-4. **Ver enlaces** permite inspeccionar las direcciones sin visitarlas. Light avisa si el dominio anunciado difiere del destino o si el dominio contiene ciertos caracteres visualmente similares de distintos alfabetos. Una diferencia también puede deberse a un servicio de seguimiento legítimo. El análisis es local y no verifica reputación, redirecciones ni contenido del sitio.
+4. **Ver enlaces** permite inspeccionar las direcciones sin visitarlas. Light avisa si el dominio anunciado difiere del destino o si el dominio contiene ciertos caracteres visualmente similares de distintos alfabetos. Una diferencia también puede deberse a un servicio de seguimiento legítimo. Puedes autorizar intermediarios como Safe Links para extraer el destino declarado sin visitar el sitio.
 5. **Habilitar enlaces** permite pedir la apertura de un destino HTTP o HTTPS en el navegador. Siempre se muestra el dominio y la URL y se pide confirmación. Desmarca la casilla para volver a bloquearlos.
 6. **Cerrar** o **Abrir otro** cancela las descargas pendientes, restablece los controles y descarta el mensaje del visor. No se mantiene una lista de correos recientes dentro de Light.
 
@@ -53,10 +55,10 @@ El HTML portátil se genera al compilar y también se incluye entre las descarga
 
 ## macOS y actualizaciones
 
-El instalador usa `~/Applications`. En 0.9.0 valida la firma ad hoc, el
+El instalador usa `~/Applications`. En 0.10.0 valida la firma ad hoc, el
 identificador y la versión antes de sustituir la app. Si el reemplazo falla,
 intenta restaurar la copia anterior. Si antes instalaste la app en
-`/Applications`, esa copia seguirá allí. Revisa cuál estás abriendo.
+`/Applications`, el instalador te preguntará por separado si deseas enviar esa copia a la Papelera.
 
 Las compilaciones locales y las de CI sin certificado utilizan una firma
 ad hoc. Carecen de Developer ID y de notarización de Apple. Para generar
@@ -113,7 +115,7 @@ Para la prueba de navegador usa `npx playwright install chromium --only-shell` y
 ## Preparar la publicación
 
 El proceso de GitHub Actions se activa con un tag que coincida con
-`package.json` (por ejemplo, `v0.9.0`). Construye ambas plataformas,
+`package.json` (por ejemplo, `v0.10.0`). Construye ambas plataformas,
 reúne once archivos, genera `SHA256SUMS` y adjunta el SBOM y la procedencia
 al borrador. El borrador requiere publicación manual. El instalador remoto
 usa la última versión estable pública.
@@ -125,8 +127,8 @@ un Mac para generar y verificar los dos paquetes universales.
 
 ```bash
 npm run release:stage
-bash release/0.9.0/install.sh --from release/0.9.0 --dry-run
-bash release/0.9.0/install.sh --from release/0.9.0 --light --dry-run
+bash release/0.10.0/install.sh --from release/0.10.0 --dry-run
+bash release/0.10.0/install.sh --from release/0.10.0 --light --dry-run
 ```
 
 Para instalar de forma local, omite `--dry-run`. La verificación de integridad

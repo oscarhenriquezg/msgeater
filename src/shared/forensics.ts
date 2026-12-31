@@ -29,6 +29,7 @@ export type SignalKind =
   | 'executable-attachment'
   | 'office-macro'
   | 'homograph'
+  | 'redirect-unknown'
   | 'link-mismatch'
   | 'shortened-url';
 
@@ -67,6 +68,7 @@ export interface AttachmentLike {
 }
 
 export interface SignalInput {
+  rules?: import('./redirects').Rule[];
   auth: AuthLike[];
   addresses: AddressesLike;
   attachments: AttachmentLike[];
@@ -140,7 +142,9 @@ export function buildSignals(input: SignalInput): Signal[] {
 
   // 4. Enlaces con homografía IDN o acortados.
   const seenHosts = new Set<string>();
-  for (const url of input.urls) {
+  const inspected = (input.links ?? []).map(({href, text}) => inspectLink(href, text, input.rules));
+  const finalUrls = inspected.flatMap(link => link?.destination ? [link.destination] : []);
+  for (const url of [...input.urls, ...finalUrls]) {
     let host: string;
     try {
       host = new URL(url).hostname.toLowerCase();
@@ -166,8 +170,11 @@ export function buildSignals(input: SignalInput): Signal[] {
   // Un proveedor de seguimiento puede reescribir enlaces legítimos. Mostrar
   // una señal por par de dominios, sin incluir rutas ni parámetros de la URL.
   const mismatches = new Set<string>();
-  for (const { href, text } of input.links ?? []) {
-    const link = inspectLink(href, text);
+  for (const link of inspected) {
+    if (link?.unresolved && !mismatches.has(link.real)) {
+      mismatches.add(link.real);
+      signals.push({ kind:'redirect-unknown', severity:'medium', detail:link.real });
+    }
     if (!link?.mismatch) continue;
     const detail = link.shown + ' → ' + link.real;
     if (mismatches.has(detail)) continue;

@@ -342,6 +342,9 @@ test('el menú Exportar se cierra al hacer clic en el cuerpo del mensaje', async
 test('búsqueda propia desplaza hasta la coincidencia activa', async () => {
   await launch(join(FIXTURES, 'html-basic.msg'));
   await expect(page.locator('#subject')).toHaveText('Informe trimestral Q2');
+  // El asunto se pinta antes de que el marco termine de cargar el mensaje.
+  await expect(page.frameLocator('#body-frame').locator('body')).toContainText('detalle');
+  await page.locator('#btn-find').focus();
   await page.keyboard.press('Control+f');
   await page.locator('#find-input').fill('detalle');
   await expect(page.locator('#find-count')).toContainText(/1 (de|of) 1/);

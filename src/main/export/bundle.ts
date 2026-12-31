@@ -3,6 +3,7 @@ import { ZipArchive } from 'archiver';
 import type { ExportResult, MsgDocument } from '@shared/types';
 import { sanitizeAttachmentName } from '@shared/attachment-name';
 import { getAnyAttachment } from '../parser/AnyMessage';
+import { emlxToEml } from '../parser/detect';
 import { sanitizeEmailHtml } from '../parser/sanitize';
 import { documentToText } from './textout';
 
@@ -23,7 +24,7 @@ const MIME_BY_EXT: Record<string, string> = {
  * Metadatos + cuerpo + adjuntos como JSON estructurado (para pipelines).
  * No incluye los bytes de adjuntos, solo su descripción (usar ZIP para eso).
  */
-export function documentToJson(doc: MsgDocument): string {
+export function documentToJson(doc: MsgDocument, includeSourcePath = false): string {
   const m = doc.metadata;
   return JSON.stringify(
     {
@@ -44,7 +45,7 @@ export function documentToJson(doc: MsgDocument): string {
         contentId: a.contentId ?? null,
         embeddedMessage: a.isEmbeddedMsg
       })),
-      sourcePath: doc.sourcePath
+      sourcePath: includeSourcePath ? doc.sourcePath : undefined
     },
     null,
     2
@@ -109,7 +110,7 @@ export async function exportMht(
 }
 
 /**
- * ZIP del caso completo: message.eml/.msg original, metadata.json, body.html,
+ * ZIP del caso completo: message.eml/.emlx/.msg original, metadata.json, body.html,
  * body.txt y una carpeta attachments/ con cada adjunto real extraído.
  */
 export async function exportZip(
@@ -117,10 +118,11 @@ export async function exportZip(
   sourceBuffer: Buffer,
   filePath: string,
   isCfbf: boolean,
-  printableHtml: string
+  printableHtml: string,
+  includeSourcePath = false
 ): Promise<ExportResult> {
   return new Promise((resolve) => {
-    const output = createWriteStream(filePath);
+    const output = createWriteStream(filePath, { mode: 0o600 });
     const archive = new ZipArchive({ zlib: { level: 9 } });
     let settled = false;
     const finish = (r: ExportResult) => {
@@ -130,14 +132,20 @@ export async function exportZip(
       }
     };
 
+    const fail = (err: Error) => {
+      finish({ ok: false, reason: 'error', detail: err.message });
+      archive.abort();
+      output.destroy();
+    };
+    output.on('error', fail);
     output.on('close', () => finish({ ok: true, filePath }));
-    archive.on('error', (err: Error) =>
-      finish({ ok: false, reason: 'error', detail: err.message })
-    );
+    archive.on('error', fail);
     archive.pipe(output);
 
-    archive.append(sourceBuffer, { name: isCfbf ? 'message.msg' : 'message.eml' });
-    archive.append(documentToJson(doc), { name: 'metadata.json' });
+    // El ZIP conserva el original íntegro, con su formato real incluso si fue renombrado.
+    const ext = isCfbf ? 'msg' : emlxToEml(sourceBuffer) ? 'emlx' : 'eml';
+    archive.append(sourceBuffer, { name: 'message.' + ext });
+    archive.append(documentToJson(doc, includeSourcePath), { name: 'metadata.json' });
     archive.append(printableHtml, { name: 'body.html' });
     archive.append(documentToText(doc), { name: 'body.txt' });
 
@@ -146,14 +154,15 @@ export async function exportZip(
       for (const att of doc.attachments) {
         if (att.isInline) continue;
         const data = await getAnyAttachment(sourceBuffer, att.id);
-        if (!data) continue;
+        if (settled) return;
+        if (!data) throw new Error('Adjunto ilegible: ' + att.fileName);
         let name = sanitizeAttachmentName(data.fileName || `adjunto-${att.id}`);
         while (used.has(name.toLowerCase())) name = `_${name}`;
         used.add(name.toLowerCase());
         archive.append(Buffer.from(data.content), { name: `attachments/${name}` });
       }
-      void archive.finalize();
-    })();
+      await archive.finalize();
+    })().catch(fail);
   });
 }
 

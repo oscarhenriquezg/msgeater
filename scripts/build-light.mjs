@@ -31,7 +31,7 @@ const pkg = JSON.parse(await readFile('package.json', 'utf8'));
 const app = 'dist/light-app';
 await mkdir(app, {recursive: true});
 await writeFile(app + '/package.json', JSON.stringify({
-  name: 'msgeater-light', desktopName: 'msgeater-light.desktop', productName: 'MsgEater Light', version: '0.9.0-preview.1',
+  name: 'msgeater-light', desktopName: 'msgeater-light.desktop', productName: 'MsgEater Light', version: pkg.version,
   license: pkg.license, author: pkg.author, homepage: pkg.homepage,
   description: 'Visor local de correo MSG, EML y EMLX', main: 'main.cjs'
 }, null, 2));

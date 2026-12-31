@@ -32,7 +32,7 @@ const api: MsgEaterApi & { openDroppedFile(file: File): Promise<LoadResult> } = 
   },
   copyText: (text) => clipboard.writeText(text),
   loadRemoteImage: (url) => ipcRenderer.invoke('load-remote-image', url),
-  saveAs: () => ipcRenderer.invoke('save-as'),
+  saveAs: (includeSourcePath) => ipcRenderer.invoke('save-as', includeSourcePath),
   clearDocument: () => ipcRenderer.invoke('clear-document'),
   viewSource: () => ipcRenderer.send('view-source'),
   getAppInfo: () => ipcRenderer.invoke('get-app-info'),

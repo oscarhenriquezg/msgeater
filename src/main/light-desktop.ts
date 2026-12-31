@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { open } from 'node:fs/promises';
 import { fileArgument } from './light-file';
-import { fetchImage } from './light-images';
+import { fetchImage } from './remote-images';
 import { webUrl } from '@shared/light-links';
 
 const extensions = ['msg', 'eml', 'emlx'];
@@ -106,7 +106,12 @@ function launch(): void {
     ipcMain.on('light:cancel', event => {
       if (trusted(event)) { images.abort(); images = new AbortController(); }
     });
-    ipcMain.handle('light:image', (event, raw: string) => trusted(event) ? fetchImage(raw, images.signal) : null);
+    ipcMain.handle('light:image', async (event, raw: string) => {
+      if (!trusted(event)) return null;
+      const signal = images.signal;
+      const result = await fetchImage(raw, signal);
+      return result.ok && !signal.aborted ? result.dataUri : null;
+    });
     ipcMain.handle('light:external', async (event, raw: string) => {
       const url = webUrl(raw);
       if (!trusted(event) || !url) return false;

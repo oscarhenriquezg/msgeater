@@ -278,7 +278,7 @@ export function collectControls(doc: Document): void {
     for (const attr of ['data-light-link', 'data-light-image', 'data-alert']) node.removeAttribute(attr);
   }
   for (const a of doc.querySelectorAll('a[href]')) {
-    const link = inspectLink(a.getAttribute('href')!, a.textContent || a.querySelector('img')?.alt || '');
+    const link = inspectLink(a.getAttribute('href')!, a.textContent?.trim() || a.querySelector('img')?.alt || '');
     if (link) a.setAttribute('data-light-link', String(links.push(link) - 1));
   }
   const indexes = new Map<string, number>();

@@ -1,3 +1,4 @@
+import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5';
 import type { MessageHop, MsgDocument, Signal } from '@shared/types';
 import { buildSignals } from '@shared/forensics';
 import {
@@ -16,37 +17,49 @@ import type { Iocs } from './headers-analysis';
  */
 
 /**
- * Texto del cuerpo para buscar indicadores, sin interpretar el HTML.
- *
- * Importante: los destinos de los enlaces viven en atributos (`href`, `src`),
- * así que hay que rescatarlos ANTES de quitar las etiquetas — si no, quitar
- * `<...>` se lleva por delante justo las URLs que se quieren analizar, que es
- * el dato más relevante para detectar phishing.
- *
- * El cierre de estos elementos NO es solo `</script>`: HTML lo da por
- * terminado en cuanto ve `</script` seguido de espacio, `/` o `>`, de modo que
- * `</script >`, `</script/>` y hasta `</script\t\n basura>` cierran igual. Un
- * correo hostil puede usar esas formas para que el contenido del script se
- * cuele en el texto analizado, así que el patrón sigue esa regla (lookahead)
- * en vez de exigir el cierre exacto.
- *
- * Limitación asumida: esto es extracción de texto con expresiones regulares,
- * no un parser de HTML, y alimenta ÚNICAMENTE el análisis de indicadores. Lo
- * que se muestra al usuario no pasa por aquí: eso lo sanitiza DOMPurify con la
- * política de `@shared/sanitize-policy`.
+ * Lee HTML sin ejecutar scripts ni cargar recursos. El parser reconoce entidades,
+ * atributos sin comillas y rótulos repartidos entre etiquetas. Recorrido iterativo
+ * para que la profundidad del HTML no determine el tamaño de la pila de JS.
  */
-function bodyToText(bodyHtml: string): string {
-  const withoutCode = bodyHtml
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script(?=[\s/>])[^>]*>/gi, ' ')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style(?=[\s/>])[^>]*>/gi, ' ');
-  // HTML admite el valor entre comillas dobles, simples o SIN comillas
-  // (`<a href=https://bit.ly/x>`). Esa última forma sigue siendo un enlace
-  // clicable en el visor, así que omitirla dejaría pasar acortadores y
-  // homografías sin marcar y sin aparecer en los indicadores.
-  const attrUrls = [
-    ...withoutCode.matchAll(/\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+))/gi)
-  ].map((m) => m[1] ?? m[2] ?? m[3] ?? '');
-  return `${withoutCode.replace(/<[^>]+>/g, ' ')}\n${attrUrls.join('\n')}`;
+function inspectBody(html: string) {
+  type Link = { href: string; text: string; alt?: string };
+  type Entry = { node: DefaultTreeAdapterTypes.ChildNode; link?: Link };
+  const links: Link[] = [];
+  const text: string[] = [];
+  const stack: Entry[] = parseFragment(html).childNodes.reverse().map(node => ({ node }));
+  while (stack.length) {
+    const entry = stack.pop()!;
+    const { node } = entry;
+    let link = entry.link;
+    if ('value' in node) {
+      text.push(node.value);
+      if (link && link.text.length < 1500) {
+        const part = link.text ? node.value : node.value.trimStart();
+        link.text += part.slice(0, 1500 - link.text.length);
+      }
+      continue;
+    }
+    if (!('tagName' in node) || ['script', 'style', 'template'].includes(node.tagName)) continue;
+    for (const attr of node.attrs) {
+      if (attr.name === 'href' || attr.name === 'src') {
+        const url = attr.value.trim();
+        if (!/^data:/i.test(url)) text.push(url.startsWith('//') ? 'https:' + url : url);
+        if (node.tagName === 'a' && attr.name === 'href') {
+          link = { href: url, text: '' };
+          links.push(link);
+        }
+      } else if (link && node.tagName === 'img' && attr.name === 'alt') {
+        link.alt ??= attr.value;
+      }
+    }
+    for (let i = node.childNodes.length - 1; i >= 0; i--) {
+      stack.push({ node: node.childNodes[i]!, link });
+    }
+  }
+  for (const link of links) {
+    if (!link.text.trim()) link.text = link.alt ?? '';
+  }
+  return { text: text.join(' '), links };
 }
 
 /**
@@ -55,7 +68,7 @@ function bodyToText(bodyHtml: string): string {
  * potencialmente larga que no hace falta tener cargada siempre.
  */
 export function documentIocs(doc: MsgDocument): Iocs {
-  return extractIocs(doc.rawHeaders ?? '', bodyToText(doc.bodyHtml));
+  return extractIocs(doc.rawHeaders ?? '', inspectBody(doc.bodyHtml).text);
 }
 
 /**
@@ -72,17 +85,25 @@ export function documentRoute(doc: MsgDocument): MessageHop[] {
   return parseReceivedChain(doc.rawHeaders ?? '');
 }
 
-/** Señales de riesgo del documento. Lista vacía = nada detectado (≠ "seguro"). */
-export function computeSignals(doc: MsgDocument): Signal[] {
+/** La consola necesita ambos resultados. Analizar el HTML una sola vez por mensaje. */
+export function analyzeDocument(doc: MsgDocument): { signals: Signal[]; iocs: Iocs } {
   const headers = doc.rawHeaders ?? '';
   // Sin cabeceras (p. ej. un .msg sin PidTagTransportMessageHeaders) todavía
   // se pueden analizar adjuntos y enlaces del cuerpo.
-  const { urls } = extractIocs(headers, bodyToText(doc.bodyHtml));
-  return buildSignals({
+  const { text, links } = inspectBody(doc.bodyHtml);
+  const iocs = extractIocs(headers, text);
+  const signals = buildSignals({
     auth: parseAuthResults(headers),
     addresses: parseAddressHeaders(headers),
     attachments: doc.attachments,
-    urls,
+    urls: iocs.urls,
+    links,
     sameOrganization
   });
+  return { signals, iocs };
+}
+
+/** Señales de riesgo del documento. Lista vacía = nada detectado (≠ "seguro"). */
+export function computeSignals(doc: MsgDocument): Signal[] {
+  return analyzeDocument(doc).signals;
 }

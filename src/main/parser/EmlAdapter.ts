@@ -3,7 +3,7 @@ import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser';
 import type { LoadResult, MsgDocument, MsgRecipient } from '@shared/types';
 import { MAX_RAW_HEADERS_BYTES } from '@shared/types';
 import { hasOfficeMacros } from '@shared/office-macros';
-import { isUsableSmtp } from './address';
+import { displayName, isUsableSmtp } from './address';
 import { MAX_ATTACHMENTS, MAX_BODY_BYTES, MAX_INLINE_IMAGE_BYTES, MAX_TOTAL_INLINE_BYTES } from './limits';
 import { plainTextToHtml } from './rtf';
 
@@ -23,7 +23,7 @@ function flattenAddresses(
       // Algunos .eml exportados desde Exchange llevan el DN X.500 en lugar
       // del SMTP en From/To/Cc; nunca debe propagarse a la vista ni a exports.
       const email = isUsableSmtp(a.address) ? a.address!.trim() : '';
-      return { name: a.name ?? '', email, type };
+      return { name: displayName(a.name), email, type };
     })
   );
 }
@@ -94,7 +94,7 @@ export async function parseEml(buffer: Buffer, sourcePath: string): Promise<Load
     metadata: {
       subject: mail.subject ?? '',
       from: {
-        name: mail.from?.value[0]?.name ?? '',
+        name: displayName(mail.from?.value[0]?.name),
         email: isUsableSmtp(mail.from?.value[0]?.address)
           ? mail.from!.value[0]!.address!.trim()
           : ''

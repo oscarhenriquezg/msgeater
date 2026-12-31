@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -24,10 +24,11 @@ const electronPath = createRequire(import.meta.url)('electron') as string;
 
 let app: ElectronApplication;
 let page: Page;
+let userData: string;
 
 async function launchWithEnv(extraEnv: Record<string, string>, ...args: string[]): Promise<void> {
   // userData aislado: no colisiona con una instancia del usuario en marcha.
-  const userData = mkdtempSync(join(tmpdir(), 'msgeater-userdata-'));
+  userData = mkdtempSync(join(tmpdir(), 'msgeater-userdata-'));
   app = await electron.launch({
     args: ['.', ...args],
     cwd: ROOT,
@@ -43,6 +44,7 @@ async function launch(...args: string[]): Promise<void> {
 
 test.afterEach(async () => {
   await app?.close();
+  if (userData) rmSync(userData, { recursive: true, force: true });
 });
 
 /** Sustituye los diálogos nativos para que devuelvan una ruta fija. */
@@ -100,6 +102,27 @@ test('archivo corrupto muestra error descriptivo y la app sigue operativa (FR-05
   await expect(page.locator('#btn-error-open')).toBeEnabled();
 });
 
+test('una apertura fallida descarta el correo previo, incluso en el menú y tras recargar', async () => {
+  await launch(join(FIXTURES, 'html-basic.msg'));
+  await expect(page.locator('#subject')).toHaveText('Informe trimestral Q2');
+  const invalid = join(userData, 'invalid.msg');
+  writeFileSync(invalid, readFileSync(join(FIXTURES, 'random-bytes.msg')));
+  await stubSaveDialog(invalid);
+  await page.click('#btn-open');
+  await expect(page.locator('#error-state')).toBeVisible();
+  await expect(page.locator('#btn-export')).toBeDisabled();
+  await expect(page.locator('#body-frame')).not.toHaveAttribute('srcdoc', /Informe/);
+  expect(await app.evaluate(({ Menu }) => {
+    const menu = Menu.getApplicationMenu();
+    return ['save-as', 'export-json', 'print', 'view-source'].map(id => menu?.getMenuItemById(id)?.enabled);
+  })).toEqual([false, false, false, false]);
+  expect(await page.evaluate(() => window.msgEater.getCurrentDocument())).toBeNull();
+  expect(await page.evaluate(() => window.msgEater.exportDocument({ format: 'json' })))
+    .toMatchObject({ ok: false, reason: 'error' });
+  await page.reload();
+  await expect(page.locator('#empty-state')).toBeVisible();
+});
+
 test('mensaje cifrado S/MIME informa sin crash (FR-05, §1.2)', async () => {
   await launch(join(FIXTURES, 'smime-encrypted.msg'));
   await expect(page.locator('#error-state')).toBeVisible();
@@ -153,6 +176,59 @@ test.describe('exportaciones (FR-11/12/13, criterio 4)', () => {
     expect(eml).toContain('From: ');
     expect(eml).toContain('Subject: ');
     expect(eml).toContain('MIME-Version: 1.0');
+  });
+
+  test('EMLX exporta el correo exacto en EML y conserva el original en Guardar como', async () => {
+    await launch(join(FIXTURES, 'sample.emlx'));
+    await expect(page.locator('#subject')).toHaveText('Correo EML de prueba');
+    const eml = join(dir, 'correo.eml');
+    await stubSaveDialog(eml);
+    await page.click('#btn-export');
+    await page.click('#export-opt-eml');
+    await expect(page.locator('.toast').first()).toContainText('EML');
+    expect(readFileSync(eml)).toEqual(readFileSync(join(FIXTURES, 'sample.eml')));
+    const original = join(dir, 'correo.emlx');
+    await stubSaveDialog(original);
+    expect(await page.evaluate(() => window.msgEater.saveAs())).toMatchObject({ ok: true });
+    expect(readFileSync(original)).toEqual(readFileSync(join(FIXTURES, 'sample.emlx')));
+  });
+
+  test('la ruta local del JSON es opcional y se restablece al cambiar de correo', async () => {
+    const input = join(FIXTURES, 'html-basic.msg');
+    await launch(input);
+    await expect(page.locator('#subject')).toHaveText('Informe trimestral Q2');
+    const json = join(dir, 'simple.json');
+    await stubSaveDialog(json);
+    await page.click('#btn-export');
+    const optIn = page.locator('#export-include-path');
+    await expect(optIn).not.toBeChecked();
+    await page.click('#export-opt-json');
+    await expect(page.locator('.toast').first()).toContainText('JSON');
+    expect(JSON.parse(readFileSync(json, 'utf8'))).not.toHaveProperty('sourcePath');
+    const withPath = join(dir, 'ruta.json');
+    await stubSaveDialog(withPath);
+    await page.click('#btn-export');
+    await optIn.check();
+    await page.click('#export-opt-json');
+    await expect.poll(() => {
+      try { return JSON.parse(readFileSync(withPath, 'utf8')).sourcePath; }
+      catch { return null; }
+    }).toBe(input);
+    await stubSaveDialog(join(FIXTURES, 'sample.eml'));
+    await page.click('#btn-open');
+    await expect(page.locator('#subject')).toHaveText('Correo EML de prueba');
+    await page.click('#btn-export');
+    await expect(optIn).not.toBeChecked();
+  });
+
+  test('Guardar todos preserva el contenido que ya existe en la carpeta', async () => {
+    await launch(join(FIXTURES, 'html-basic.msg'));
+    writeFileSync(join(dir, 'datos.csv'), 'archivo anterior');
+    await stubSaveDialog(dir);
+    await page.getByRole('button', { name: /Guardar todos|Save all/i }).click();
+    await expect(page.locator('.toast')).toBeVisible();
+    expect(readFileSync(join(dir, 'datos.csv'), 'utf8')).toBe('archivo anterior');
+    expect(readFileSync(join(dir, 'datos (2).csv'), 'utf8')).toBe('a;b;c\n1;2;3\n');
   });
 
   test('exportar PNG produce una imagen PNG', async () => {
@@ -370,15 +446,21 @@ test('Acerca de: diálogo in-app con la versión', async () => {
   await expect(page.locator('#about-dialog')).toBeHidden();
 });
 
-test('Asociar tipos: diálogo in-app con casillas (sin asociar)', async () => {
+test('Asociar tipos muestra las opciones de la plataforma sin cambiar el sistema', async () => {
   await launch(join(FIXTURES, 'html-basic.msg'));
   await expect(page.locator('#subject')).toHaveText('Informe trimestral Q2');
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0]?.webContents.send('menu-action', { type: 'associate' })
   );
   await expect(page.locator('#associate-dialog')).toBeVisible();
-  await expect(page.locator('#associate-types input')).toHaveCount(3);
-  await page.locator('#btn-associate-cancel').click();
+  if (process.platform === 'darwin') {
+    await expect(page.locator('#associate-types')).toBeHidden();
+    await expect(page.locator('#associate-intro')).toContainText('Finder');
+    await page.locator('#btn-associate-confirm').click();
+  } else {
+    await expect(page.locator('#associate-types input:visible')).toHaveCount(3);
+    await page.locator('#btn-associate-cancel').click();
+  }
   await expect(page.locator('#associate-dialog')).toBeHidden();
 });
 
@@ -427,6 +509,10 @@ test('menú Ver → código fuente abre la ventana de source', async () => {
 test('resalta enlaces cuyo texto aparenta otro dominio (anti-phishing)', async () => {
   await launch(join(FIXTURES, 'phishing-link.msg'));
   await expect(page.locator('#subject')).toHaveText('Verifica tu cuenta');
+  await expect(page.locator('#forensics')).toBeVisible();
+  await page.click('#btn-forensics');
+  await expect(page.locator('#forensics-list')).toContainText('paypal.com → evil-phish.example');
+  await page.click('#btn-forensics-close');
   const body = page.frameLocator('#body-frame');
   // El resaltado está desactivado por defecto: activarlo primero.
   await page.locator('#btn-link-warn').click();

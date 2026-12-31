@@ -1,6 +1,6 @@
 # MsgEater Light y Full
 
-Propuesta funcional y primera implementación sobre el [commit 3e99428](https://github.com/oscarhenriquezg/msgeater/tree/3e99428aff84e42dda2aab50e83046c250947c4a) de MsgEater 0.8.0. Full conserva el identificador y la versión interna de la aplicación existente. Light 0.9.0-preview.1 usa una identidad independiente para poder instalar ambas ediciones. Las descargas de la versión pública 0.8.0 corresponden a la edición anterior.
+Full y Light comparten la versión **0.9.0**. Full mantiene el identificador de MsgEater y puede actualizar la versión 0.8.0 instalada. Light tiene un identificador y un ejecutable independientes. Ambas ediciones pueden convivir.
 
 ## Qué edición elegir
 
@@ -20,11 +20,23 @@ Propuesta funcional y primera implementación sobre el [commit 3e99428](https://
 
 **Criterio de producto.** Light debe resolver el caso de abrir un correo suelto de forma local, sin subirlo a un servicio. Full se orienta a quien necesita revisar un conjunto, entender una señal y documentar el resultado. Se mantienen un repositorio, una política de sanitización y un lector MSG compartido. Las etiquetas Light y Full describen las capacidades. No se incorporan licencias comerciales, cuentas ni servicios.
 
-## Light · cómo instalar y leer
+## Instalación
 
-- **macOS con Apple Silicon.** Descomprime el ZIP y arrastra MsgEater Light.app a Aplicaciones. La revisión r2 tiene firma ad hoc, sin Developer ID ni notarización. macOS puede impedir su apertura. Si macOS indica que la app está dañada, descarta esa copia y usa la opción de compilación local.
-- **Debian, Ubuntu y LMDE de 64 bits para x86.** Abre el paquete DEB con el instalador del sistema o ejecuta `sudo apt install ./MsgEater-Light-amd64.deb` en la carpeta de la descarga.
-- **Otras distribuciones Linux x86-64.** Marca el AppImage como ejecutable y ábrelo. Esta opción portátil puede requerir FUSE y su integración con el escritorio depende de la distribución.
+La [instalación en una línea](../README.md#instalación) elige Full por defecto.
+Para Light añade `-- --light` al comando con `bash -c`. Si ya tienes el
+script en disco, usa `bash scripts/install.sh --light`. Con `--dry-run`
+puedes comprobar la selección sin instalar. El instalador comprueba el
+SHA-256 del paquete de la edición elegida antes de usarlo.
+
+| Sistema | Full | Light |
+|---|---|---|
+| macOS Intel y Apple Silicon | ZIP universal o DMG, `MsgEater.app` | ZIP universal o DMG, `MsgEater Light.app` |
+| Debian y derivados x86_64 | `msgeater` en DEB | `msgeater-light` en DEB |
+| Fedora y compatibles x86_64 | RPM | AppImage |
+| Otros Linux x86_64 | AppImage | AppImage |
+| Navegador | — | `MsgEater-Light.html` |
+
+## Light · cómo leer un mensaje
 
 1. Usa **Abrir con → MsgEater Light**, arrastra un archivo o presiona ⌘O en Mac o Ctrl+O en Linux. El lector trabaja con un mensaje de hasta 50 MiB y espera hasta 30 segundos por el análisis.
 2. **Lectura** reconstruye el cuerpo, las listas y las imágenes incorporadas sin aplicar los estilos del remitente. **Formato original** conserva parte del diseño en un marco aislado sin scripts. Ambas vistas reciben HTML filtrado con DOMPurify.
@@ -37,13 +49,19 @@ Propuesta funcional y primera implementación sobre el [commit 3e99428](https://
 
 Las imágenes externas se solicitan desde el proceso de escritorio mediante HTTPS al puerto 443, sin cookies ni redirecciones. Se comprueba la dirección IP resuelta y se fija para esa solicitud. Solo se aceptan tipos de imagen PNG, JPEG, GIF, WebP, AVIF y BMP. El límite es de 5 MiB por imagen y 12 segundos por solicitud. Las imágenes descargadas se mantienen en memoria con un máximo conjunto de 24 MiB en su representación como URL de datos. Se procesan etiquetas de imagen, sin descargar fondos CSS ni recursos de estilos remotos. El servidor puede impedir las descargas directas.
 
-El HTML portátil sigue disponible al compilar. Permite leer sin instalar y revisar enlaces. En navegadores que restringen los clics dentro de un marco aislado usa **Ver enlaces**. La descarga de imágenes externas requiere Light de escritorio. Esta edición de escritorio incluye Electron, que representa la mayor parte del tamaño del paquete.
+El HTML portátil se genera al compilar y también se incluye entre las descargas de la versión. Permite leer sin instalar y revisar enlaces. En navegadores que restringen los clics dentro de un marco aislado usa **Ver enlaces**. La descarga de imágenes externas requiere Light de escritorio. Esta edición de escritorio incluye Electron, que representa la mayor parte del tamaño del paquete.
 
-## Full · macOS
+## macOS y actualizaciones
 
-El paquete de prueba para Apple Silicon se llama MsgEater.app y usa el identificador original de MsgEater. Puede coexistir con Light. Si ya tienes instalada la versión anterior de MsgEater, elige conservar ambas copias al mover la nueva a Aplicaciones si deseas mantener la anterior. El sistema puede compartir las preferencias de ambas copias.
+El instalador usa `~/Applications`. En 0.9.0 valida la firma ad hoc, el
+identificador y la versión antes de sustituir la app. Si el reemplazo falla,
+intenta restaurar la copia anterior. Si antes instalaste la app en
+`/Applications`, esa copia seguirá allí. Revisa cuál estás abriendo.
 
-La revisión r2 tiene firma ad hoc. La firma de distribución y la notarización de Apple siguen pendientes. Si macOS indica que el paquete está dañado, descarta esa copia. Para compilar en el propio Mac usa `npm ci` seguido de `npm run build:full:mac:local`. El comando comprueba la firma mediante codesign e imprime la ruta de la aplicación solo si se completa la verificación.
+Las compilaciones locales y las de CI sin certificado utilizan una firma
+ad hoc. Carecen de Developer ID y de notarización de Apple. Para generar
+una copia en tu Mac, ejecuta `npm ci` y después `npm run build:full:mac:local`
+o `npm run build:light:mac:local`. Ambos comandos verifican la firma local.
 
 ## Full · revisión de una carpeta
 
@@ -85,16 +103,41 @@ npm run start:full
 | `npm run build:linux` | Paquetes de escritorio Linux de Full |
 | `npm run build:full:mac:local` | Aplicación para la arquitectura de Node en el Mac actual, firmada localmente y verificada con codesign |
 | `npm run build:mac` | Paquetes de escritorio macOS de Full en un Mac |
+| `npm run package:linux` | Genera los paquetes Linux x86_64 de ambas ediciones después de `npm run build` |
+| `npm run package:mac` | Genera y verifica los paquetes universales de ambas ediciones después de `npm run build` |
+| `npm run release:stage` | Reúne los paquetes Linux y macOS, HTML, instalador y SHA256SUMS en `release/<versión>/` |
 | `npm run analyze -- --json mensaje.eml` | Análisis por consola después de compilar Full |
 
 Para la prueba de navegador usa `npx playwright install chromium --only-shell` y `npx playwright test light.spec.ts`. Las pruebas de escritorio requieren una sesión gráfica. En Linux con Xvfb se pueden ejecutar ambas suites con `xvfb-run -a npx playwright test`.
+
+## Preparar la publicación
+
+El proceso de GitHub Actions se activa con un tag que coincida con
+`package.json` (por ejemplo, `v0.9.0`). Construye ambas plataformas,
+reúne once archivos, genera `SHA256SUMS` y adjunta el SBOM y la procedencia
+al borrador. El borrador requiere publicación manual. El instalador remoto
+usa la última versión estable pública.
+
+Para revisar los mismos paquetes en local, reúne los artefactos de Full en
+`release/`, los de Light en `release/light/` y el HTML en `dist/`. El directorio
+de salida de la versión debe estar libre. Se necesitan `rpmbuild` para el RPM y
+un Mac para generar y verificar los dos paquetes universales.
+
+```bash
+npm run release:stage
+bash release/0.9.0/install.sh --from release/0.9.0 --dry-run
+bash release/0.9.0/install.sh --from release/0.9.0 --light --dry-run
+```
+
+Para instalar de forma local, omite `--dry-run`. La verificación de integridad
+se aplica también en modo local. Utiliza solo carpetas de confianza.
 
 ## Criterios para una publicación
 
 - Abrir el mismo corpus en ambas ediciones. Incluir MSG ANSI, HTML, RTF, texto, EMLX, imágenes CID, contenido hostil y mensajes truncados. Confirmar que no hay solicitudes HTTP automáticas.
 - Probar la instalación, la coexistencia con Full y las asociaciones de archivos en macOS y Linux. Verificar las descargas selectivas con un servidor HTTPS de prueba y comprobar que cambiar de correo cancela las pendientes. Medir arranque y memoria de cada aplicación por separado.
 - Validar Full en una sesión nativa de macOS y Linux. Medir lotes de 100, 1.000 y 5.000 mensajes, comprobar que detener libera el lector y que el informe coincide con los procesados. El límite de 5.000 es una decisión de diseño y aún no constituye una prueba de carga.
-- Actualizar la versión y la página de descargas, revisar los avisos de terceros y probar la firma y notarización antes de distribuir una versión estable. Los paquetes de esta prueba no tienen certificación de la publicación oficial.
+- Verificar las sumas, la firma local de ambos paquetes macOS y los avisos de terceros. Documentar el estado de Developer ID y notarización antes de publicar.
 
 ## Próxima iteración propuesta
 

@@ -90,6 +90,8 @@ export type ExportFormat =
 
 export interface ExportRequest {
   format: ExportFormat;
+  /** La ruta local sólo se incorpora a JSON y ZIP por elección explícita. */
+  includeSourcePath?: boolean;
   /** PNG: aceptar truncado a MAX_PNG_HEIGHT si el contenido lo excede. */
   acceptTruncation?: boolean;
   /** PNG: archivo en disco (defecto) o portapapeles. */
@@ -151,7 +153,7 @@ export interface MsgEaterApi extends ReviewApi {
    * "Guardar como": copia original, PDF, EML, PNG, HTML o TXT según la
    * extensión elegida en el diálogo.
    */
-  saveAs(): Promise<ExportResult>;
+  saveAs(includeSourcePath?: boolean): Promise<ExportResult>;
   /** "Nuevo": descarta el documento de esta ventana en main. */
   clearDocument(): Promise<void>;
   /** Vista de código fuente: cabeceras completas y cuerpo (ventana nueva). */
@@ -179,7 +181,7 @@ export interface MsgEaterApi extends ReviewApi {
   /**
    * Descarga una imagen remota previamente bloqueada, bajo consentimiento
    * explícito del usuario. Única excepción al bloqueo de red (NFR-03): main
-   * la trae por Node fetch y la devuelve como data: URI para el iframe.
+   * la trae por HTTPS desde una dirección pública y la devuelve como data: URI.
    */
   loadRemoteImage(url: string): Promise<RemoteImageResult>;
   /** Menú nativo Abrir/Guardar para un adjunto (clic en el chip). */

@@ -14,13 +14,14 @@
  * acabaría en logs y tuberías sin que nadie lo haya pedido.
  */
 
-import { readFile } from 'node:fs/promises';
+import { basename } from 'node:path';
+import { readMessageFile } from './parser/input';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { MessageHop, MsgAttachmentMeta, MsgDocument, Signal } from '@shared/types';
 import { isExecutableAttachment } from '@shared/executable';
 import { getAllAttachmentHashes, parseAny } from './parser/AnyMessage';
-import { computeSignals, documentIocs, documentRoute } from './forensic-analysis';
+import { analyzeDocument, documentRoute } from './forensic-analysis';
 // Los textos salen de los MISMOS ficheros que usa la ventana: si el CLI
 // tuviera su propia copia acabarían diciendo cosas distintas de la misma
 // señal, que es peor que la mezcla de capas que supone importarlos.
@@ -114,7 +115,7 @@ interface Analysis {
   sentDate?: string;
   signals: Signal[];
   route: MessageHop[];
-  iocs: ReturnType<typeof documentIocs>;
+  iocs: ReturnType<typeof analyzeDocument>['iocs'];
   // `hasMacros` y `executable` van siempre como booleano, no ausentes cuando
   // son falsos: quien filtre el JSON no debería tener que distinguir «no tiene
   // macros» de «no se sabe».
@@ -126,13 +127,17 @@ interface Analysis {
 }
 
 async function analyze(file: string): Promise<Analysis> {
-  const buffer = await readFile(file);
+  const input = await readMessageFile(file);
+  if (!input.ok) {
+    throw new Error(t(`error.${input.error.code}`, { detail: input.error.detail ?? '' }));
+  }
+  const { buffer } = input;
   const result = await parseAny(buffer, file);
   if (!result.ok) {
     throw new Error(t(`error.${result.error.code}`, { detail: result.error.detail ?? '' }));
   }
   const doc: MsgDocument = result.document;
-  doc.signals = computeSignals(doc);
+  const { signals, iocs } = analyzeDocument(doc);
 
   const hashes = new Map((await getAllAttachmentHashes(buffer)).map((h) => [h.id, h.sha256]));
   return {
@@ -140,9 +145,9 @@ async function analyze(file: string): Promise<Analysis> {
     subject: doc.metadata.subject,
     from: doc.metadata.from,
     sentDate: doc.metadata.sentDate,
-    signals: doc.signals,
+    signals,
     route: documentRoute(doc),
-    iocs: documentIocs(doc),
+    iocs,
     attachments: doc.attachments.map((a) => ({
       fileName: a.fileName,
       size: a.size,
@@ -223,8 +228,9 @@ const HELP = `MsgEater — ${t('cli.tagline')}
   msgeater --analyze [--json] <archivo…>           ${t('cli.help.viaPkg')}
   MsgEater.AppImage --analyze [--json] <archivo…>  ${t('cli.help.viaAppImage')}
 
-  --json     ${t('cli.help.json')}
-  -h, --help ${t('cli.help.help')}
+  --json          ${t('cli.help.json')}
+  --include-path  ${t('cli.help.includePath')}
+  -h, --help      ${t('cli.help.help')}
 
 ${t('cli.help.exit')}
 
@@ -236,12 +242,16 @@ export async function run(
   out: (line: string) => void = console.log,
   err: (line: string) => void = console.error
 ): Promise<number> {
-  let values: { json?: boolean; help?: boolean };
+  let values: { json?: boolean; help?: boolean; 'include-path'?: boolean };
   let positionals: string[];
   try {
     ({ values, positionals } = parseArgs({
       args: argv,
-      options: { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+      options: {
+        json: { type: 'boolean' },
+        'include-path': { type: 'boolean' },
+        help: { type: 'boolean', short: 'h' }
+      },
       allowPositionals: true
     }));
   } catch (error) {
@@ -257,12 +267,16 @@ export async function run(
   const results: Analysis[] = [];
   let failed = false;
   for (const file of positionals) {
+    const displayName = values.json && !values['include-path'] ? basename(file) : file;
     try {
-      results.push(await analyze(file));
+      const analysis = await analyze(file);
+      analysis.file = displayName;
+      results.push(analysis);
     } catch (error) {
       // Un archivo ilegible no aborta los demás: en un triaje por lotes
       // interesa el resultado del resto.
-      err(`${plain(file)}: ${plain(error instanceof Error ? error.message : String(error))}`);
+      const detail = error instanceof Error ? error.message : String(error);
+      err(`${plain(displayName)}: ${plain(detail.replaceAll(file, () => displayName))}`);
       failed = true;
     }
   }

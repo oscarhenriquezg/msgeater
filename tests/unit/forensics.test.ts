@@ -237,6 +237,27 @@ describe('extractIocs', () => {
 describe('computeSignals sobre fixtures reales', () => {
   const load = (name: string) => readFileSync(join(FIXTURES, name));
 
+  it('compara el rótulo HTML con el destino una sola vez por par de dominios', async () => {
+    const result = await parseAny(load('sample.eml'), 'sample.eml');
+    if (!result.ok) throw new Error(result.error.code);
+    const bodyHtml = [
+      '<a href="https://otro.example/a"><b>Banco</b>&#46;example</a>',
+      '<a href=//otro.example/b>www.banco.example</a>',
+      '<a href="https://web.example/"><img alt="correo.example"></a>',
+      '<a href="https://www.banco.example/">banco.example</a>',
+      '<a href="https://login.banco.example/">banco.example</a>',
+      '<a href="https://otro.example/">Abrir informe</a>',
+      '<script>"<a href=https://otro.example/>falso.example</a>"</script>',
+      '<!-- <a href="https://otro.example/">invisible.example</a> -->'
+    ].join('');
+    const doc = { ...result.document, bodyHtml };
+    expect(computeSignals(doc)).toEqual([
+      { kind: 'link-mismatch', detail: 'banco.example → otro.example', severity: 'medium' },
+      { kind: 'link-mismatch', detail: 'correo.example → web.example', severity: 'medium' }
+    ]);
+    expect(documentIocs(doc).urls).toContain('https://otro.example/b');
+  });
+
   it('detecta las señales del correo suplantado', async () => {
     const result = await parseAny(load('spoofed.eml'), 'spoofed.eml');
     expect(result.ok).toBe(true);

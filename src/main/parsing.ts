@@ -2,7 +2,6 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { LoadResult } from '@shared/types';
 import type { ParseJob, ParseReply } from './parser/worker';
-import { computeSignals } from './forensic-analysis';
 
 /**
  * Puente al worker de parsing (NFR-01): un único worker reutilizado;
@@ -11,38 +10,39 @@ import { computeSignals } from './forensic-analysis';
 
 let worker: Worker | null = null;
 let nextId = 1;
-const pending = new Map<number, (result: LoadResult) => void>();
+const pending = new Map<number, (reply: ParseReply) => void>();
 
 function getWorker(): Worker {
   if (worker) return worker;
-  worker = new Worker(join(import.meta.dirname, 'parser/worker.js'));
-  worker.on('message', (reply: ParseReply) => {
-    pending.get(reply.id)?.(reply.result);
+  const active = new Worker(join(import.meta.dirname, 'parser/worker.js'));
+  worker = active;
+  active.on('message', (reply: ParseReply) => {
+    pending.get(reply.id)?.(reply);
     pending.delete(reply.id);
   });
-  worker.on('error', (err: Error) => {
-    for (const resolve of pending.values()) {
-      resolve({ ok: false, error: { code: 'parse-error', detail: err.message } });
+  function failed(detail: string): void {
+    if (worker !== active) return;
+    worker = null;
+    for (const [id, resolve] of pending) {
+      resolve({ id, result: { ok: false, error: { code: 'parse-error', detail } } });
     }
     pending.clear();
-    worker = null;
-  });
-  worker.on('exit', () => {
-    // Un exit sin respuesta dejaría promesas colgadas para siempre.
-    for (const resolve of pending.values()) {
-      resolve({ ok: false, error: { code: 'parse-error', detail: 'Worker terminado' } });
-    }
-    pending.clear();
-    worker = null;
-  });
-  return worker;
+  }
+  active.on('error', (err: Error) => failed(err.message));
+  active.on('exit', () => failed('Worker terminado'));
+  return active;
 }
 
-function submit(job: Omit<ParseJob, 'id'>): Promise<LoadResult> {
+function submit(job: Omit<ParseJob, 'id'>): Promise<ParseReply> {
   return new Promise((resolve) => {
     const id = nextId++;
     pending.set(id, resolve);
-    getWorker().postMessage({ ...job, id });
+    try {
+      getWorker().postMessage({ ...job, id });
+    } catch (err) {
+      pending.delete(id);
+      resolve({ id, result: { ok: false, error: { code: 'parse-error', detail: String(err) } } });
+    }
   });
 }
 
@@ -55,26 +55,14 @@ export function warmupParser(): void {
   getWorker();
 }
 
-/**
- * Adjunta las señales de riesgo al documento recién parseado. Se hace aquí, en
- * el único punto por el que pasan TODOS los flujos de apertura (archivo, bytes
- * y mensajes anidados), para que ninguno pueda olvidarse de analizarlas.
- */
-async function withSignals(job: Promise<LoadResult>): Promise<LoadResult> {
-  const result = await job;
-  if (result.ok) result.document.signals = computeSignals(result.document);
-  return result;
+export function parseFile(path: string): Promise<ParseReply> {
+  return submit({ path });
 }
 
-export function parseFile(filePath: string): Promise<LoadResult> {
-  return withSignals(submit({ filePath }));
-}
-
-export function parseBytes(bytes: Uint8Array, virtualPath: string): Promise<LoadResult> {
-  return withSignals(submit({ bytes, virtualPath }));
+export async function parseBytes(bytes: Uint8Array, path: string): Promise<LoadResult> {
+  return (await submit({ bytes, path })).result;
 }
 
 export function shutdownParser(): void {
   void worker?.terminate();
-  worker = null;
 }

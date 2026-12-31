@@ -1,7 +1,7 @@
 import { fileArgument } from "../../src/main/light-file";
 import { describe, expect, it } from 'vitest';
 import { inspectLink, webUrl } from '../../src/shared/light-links';
-import { imageUrl, publicAddress, readImage, MAX_IMAGE, fetchImage } from '../../src/main/light-images';
+import { imageUrl, publicAddress, readImage, MAX_IMAGE, fetchImage } from '../../src/main/remote-images';
 
 describe('Light · selección de imágenes y revisión de enlaces', () => {
   it('compara el dominio anunciado con el destino real antes de navegar', () => {
@@ -29,17 +29,17 @@ describe('Light · selección de imágenes y revisión de enlaces', () => {
       expect(imageUrl(url)).toBeNull();
     }
     expect(imageUrl('https://example.org/a')?.host).toBe('example.org');
-    expect(await fetchImage('https://example.org/a', AbortSignal.abort())).toBeNull();
+    expect(await fetchImage('https://example.org/a', AbortSignal.abort())).toEqual({ ok: false, reason: 'error' });
   });
   it('rechaza SVG, documentos y descargas grandes incluso si llegan por partes', async () => {
     async function* bytes(big = false) {
       yield Buffer.from('abc');
       if (big) yield Buffer.alloc(MAX_IMAGE);
     }
-    expect(await readImage('text/html', bytes())).toBeNull();
-    expect(await readImage('image/svg+xml', bytes())).toBeNull();
-    expect(await readImage('image/png', bytes(true))).toBeNull();
-    expect(await readImage('image/png', bytes())).toBe('data:image/png;base64,YWJj');
+    expect(await readImage('text/html', bytes())).toEqual({ ok: false, reason: 'not-image' });
+    expect(await readImage('image/svg+xml', bytes())).toEqual({ ok: false, reason: 'not-image' });
+    expect(await readImage('image/png', bytes(true))).toEqual({ ok: false, reason: 'too-large' });
+    expect(await readImage('image/png', bytes())).toEqual({ ok: true, dataUri: 'data:image/png;base64,YWJj' });
   });
 });
 

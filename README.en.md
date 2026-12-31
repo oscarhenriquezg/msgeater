@@ -1,6 +1,6 @@
 # MsgEater
 
-**Preview editions.** Light is a desktop viewer with selective image loading and link controls. A portable HTML viewer is included. Full adds batch review and searchable headers to the desktop app. [Compare and build both editions (Spanish)](docs/EDICIONES.md).
+**MsgEater 0.9.0** · [One-line install](#installation) · [Compare editions (Spanish)](docs/EDICIONES.md) · [Changes](CHANGELOG.md)
 
 <p align="center">
   <a href="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml"><img src="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -23,9 +23,7 @@
   <img src="assets/icon-source/png/MsgEater-256x256.png" alt="MsgEater icon" width="128" />
 </p>
 
-Lightweight, cross-platform desktop viewer (**Linux and macOS**) for Microsoft
-Outlook `.msg` files. Works **100% offline**: your mail never leaves your
-machine.
+Read `.msg`, `.eml` and `.emlx` files on Linux and macOS. **Light** opens one message and lets you inspect its links. **Full** adds analysis, searchable headers, batch review of up to 5,000 files and export. Messages are processed locally.
 
 ![MsgEater main window showing an email and the export menu](assets/screenshots/main-window.png)
 
@@ -62,7 +60,7 @@ alternative to read it without handing control of that data to anyone. Hence
 the name and the icon too: a Tux that eats `.msg` files to digest them — parse
 them, sanitize them — and display them without letting them leave your machine.
 
-## Features
+## Full features
 
 ### 📬 Viewing
 
@@ -84,7 +82,7 @@ them, sanitize them — and display them without letting them leave your machine
 | **No network** | Zero automatic outbound traffic: blocked at the session layer (verifiable with `tcpdump`), zero telemetry. The only exception is downloading a remote image you explicitly ask for |
 | **Remote images** | Blocked by default. Clicking the placeholder shows a warning explaining the tracking (tracking pixel: IP, date/time of reading) before downloading it |
 | **Anti-phishing** | Every link's real URL is shown on hover; clicking requires confirmation before leaving to the browser, and if the link is deceptive the warning itself explains why |
-| **Deceptive links** | Optional highlighting of links whose text suggests a different domain than the real target (`<a>paypal.com</a>` → `evil.com`) |
+| **Deceptive links** | When a link advertises one domain and points to another, the panel, batch report and CLI flag the same mismatch. In-message highlighting is optional. |
 | **Unlink** | One button renders every link inert (struck through) so you can inspect suspicious mail safely |
 | **Office macros** | Flags a `.docm`/`.xls`/… carrying a VBA project, without opening or running it |
 | **Delivery route** | The `Received` chain as a readable timeline (origin, hops, IPs and delays), with the caveat that the sender can fabricate the earliest hops |
@@ -97,13 +95,14 @@ them, sanitize them — and display them without letting them leave your machine
 |---|---|
 | **Toolbar** | [Lucide](https://lucide.dev) icons: New · Open · Save as · Copy · Find · body zoom · darken body · Unlink · highlight deceptive links · source view · Export · About (Print stays in the menu, Ctrl+P) |
 | **Export** (9 formats) | **PDF** (A4/Letter), **EML**, **PNG** (+copy to clipboard), **HTML**, **TXT**, **Markdown**, **MHT** (web page with embedded images), **JSON** (pipelines) and **ZIP** (message + metadata + bodies + attachments) |
+| **Local paths** | JSON and ZIP omit the source path by default. Use `--json --include-path` in the CLI when you need the path. |
 | **Save as…** | A dialog with **the same formats as Export** (plus the original); the format follows the chosen extension (Ctrl+S) |
 | **Copy with formatting** | Copies the selection (or the whole body) preserving rich text and images |
 | **Draggable attachments** | Drag an attachment out of the app to drop it in your file manager or a new email |
 | **Accessibility** | Body zoom and high-contrast mode (dark background, light text) independent of the window |
 | **Print** | System dialog for the message and its headers (Ctrl+P) |
 | **Search** | In the body (Ctrl+F): highlighting, match counter and scroll to match |
-| **Attachments** | Click to Open with the default app or Save; "Save all" with verified integrity |
+| **Attachments** | Open or save a file. **Save all** preserves existing files and numbers duplicates. |
 | **Copy** | Addresses with one click (or all of a field) · metadata as text or JSON |
 | **Recent files** | Last 10, persistent, in the File menu |
 | **OS association** | Dialog to choose which types (.msg/.eml/.emlx) the app opens (Linux via xdg-mime; Finder guide on macOS) |
@@ -120,71 +119,43 @@ them, sanitize them — and display them without letting them leave your machine
 
 ## Installation
 
-### Quick install (one line)
+### One-line installation
 
-Works on **Linux and macOS**; the script detects your system and downloads the
-right artifact. If you already have a version installed, it updates it (and if
-you came from a different method than the one your distro now resolves to, it
-offers to clean up the previous one so you don't end up with duplicate menu
-entries):
+Choose an edition. The installer detects your platform, verifies the package SHA-256 checksum and updates only the selected edition. Full and Light can coexist.
+
+**Full** includes analysis, batch review, the command line and export.
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)"
 ```
 
-- **Linux** — detects your distro family: `.deb` on Debian/Ubuntu/Mint…,
-  `.rpm` on Fedora/RHEL/openSUSE… (both through the system package manager,
-  which asks for sudo). If it recognizes neither, it falls back to the AppImage
-  in `~/.local/bin` with its own menu entry (no root required).
-- **macOS** — installs `MsgEater.app` into `~/Applications` and removes the
-  Gatekeeper quarantine attribute (the app is unsigned).
-
-> On Linux, if it ends up using the AppImage, that requires **FUSE2**
-> (`libfuse2`). If you see a FUSE error on startup, install it
-> (`sudo apt install libfuse2` / `sudo dnf install fuse fuse-libs`) or run with
-> `~/.local/bin/MsgEater.AppImage --appimage-extract-and-run`.
-
-### Manual (and verifiable) download
-
-The quick install above prioritizes convenience. If you'd rather check for
-yourself that the binary corresponds exactly to this repo's code before running
-it, download manually from
-[Releases](https://github.com/oscarhenriquezg/msgeater/releases) — every
-release includes `SHA256SUMS` and a signed (Sigstore)
-[GitHub Artifact Attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds)
-per artifact. Full steps, with commands for Linux and macOS, are in
-**[docs/VERIFY-RELEASE.md](docs/VERIFY-RELEASE.md)**.
-
-**Linux** — AppImage (recommended, any distro with glibc ≥ 2.35), `.deb` or `.rpm`:
+**Light** lets you read a message, inspect its links and choose which images to download.
 
 ```bash
-chmod +x "MsgEater-x.y.z-x86_64.AppImage"
-./"MsgEater-x.y.z-x86_64.AppImage" mail.msg
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)" -- --light
 ```
 
-**macOS** — mount the `.dmg` and drag the app to Applications (macOS 12+,
-universal binary).
+[Review the script](scripts/install.sh) before running it. These commands use the [latest stable release](https://github.com/oscarhenriquezg/msgeater/releases/latest). Light requires a release containing its packages, starting with 0.9.0. The installer stops if the selected edition is missing.
 
-> **Unsigned app:** MsgEater is free (GPL) and is neither signed nor notarized
-> by Apple (the Developer Program costs USD 99/year). macOS will block it the
-> first time with an unidentified-developer warning. To open it:
->
-> - **Option A:** right-click the app → **Open** → confirm **Open** in the
->   dialog. Only needed the first time.
-> - **Option B (Terminal):** remove the quarantine attribute and open it
->   normally:
->
->   ```bash
->   xattr -dr com.apple.quarantine "/Applications/MsgEater.app"
->   ```
->
-> This is **not inherently harmless**: `xattr -dr com.apple.quarantine`
-> disables part of Gatekeeper's normal flow for that app, and only makes sense
-> as a workaround while there is no real signing/notarization. The code is open
-> and auditable, and you can verify the binary with the steps above before
-> applying it — but that is the accurate statement, not "it doesn't compromise
-> security". This note will be removed once signing and notarization exist
-> (see [Security & Trust](#security--trust)).
+- **Linux x86_64** uses DEB on Debian and derivatives, RPM for Full on Fedora and compatible distributions, and AppImage elsewhere. Native packages require `sudo`. For a root-free AppImage, append `-- --appimage` to the Full command or `--appimage` to the Light command. The executable goes in `~/.local/bin`. If FUSE is unavailable, the menu entry uses `--appimage-extract-and-run`.
+- **Intel and Apple Silicon Macs** use the universal ZIP. The installer checks the bundle before replacing `MsgEater.app` or `MsgEater Light.app` in `~/Applications`. Version 0.9.0 is ad hoc signed and lacks Apple notarization. The installer preserves macOS quarantine settings.
+
+From a repository checkout, you can preview the selected package or install from a trusted local release directory.
+
+```bash
+bash scripts/install.sh --dry-run
+bash scripts/install.sh --light --dry-run
+bash scripts/install.sh --from release/0.9.0
+bash scripts/install.sh --from release/0.9.0 --light
+```
+
+### Manual download and verification
+
+Download a package and the corresponding `SHA256SUMS` from the same [release](https://github.com/oscarhenriquezg/msgeater/releases). [Verify the download and its provenance](docs/VERIFY-RELEASE.md).
+
+- On Linux, open the DEB or RPM with your package manager, or mark the AppImage as executable and open it.
+- On macOS, open the DMG and drag the app to Applications. If macOS blocks the package, check its provenance or [build a local copy](docs/EDICIONES.md#arquitectura-y-compilación).
+- To read without installing, open `MsgEater-Light.html` in a browser. This variant keeps remote images blocked.
 
 ## Security & Trust
 
@@ -234,14 +205,14 @@ format — is in **[docs/USER-GUIDE.md](docs/USER-GUIDE.md)**.
 ## Development
 
 ```bash
-npm install
+npm ci
 npm run fixtures      # generates the synthetic .msg test corpus
 npm run dev           # start with hot reload
 npm test              # unit tests (parser, EML, adversarial corpus)
 npm run test:coverage # unit tests with a coverage report
 npm run build && npx playwright test   # E2E over the built app
-npm run build:linux   # AppImage/deb/rpm into release/
-npm run build:mac     # dmg/zip (requires macOS)
+npm run package:linux # after build, package both editions for Linux x86_64
+npm run package:mac   # after build, create universal DMG and ZIP files on macOS
 ```
 
 To test with real email, copy `.msg` files into `tests/fixtures/real/`
@@ -292,6 +263,9 @@ GPL-3.0 compatible. Each keeps its original license and copyright.
 | [jsdom](https://github.com/jsdom/jsdom) | DOM for DOMPurify in the main process | MIT |
 | [iconv-lite](https://github.com/ashtuchkin/iconv-lite) | Decoding legacy character sets | MIT |
 | [archiver](https://github.com/archiverjs/node-archiver) | Generating ZIP exports | MIT |
+| [parse5](https://parse5.js.org/) | HTML parsing for link analysis | MIT |
+| [ipaddr.js](https://github.com/whitequark/ipaddr.js) | Address checks for external images | MIT |
+| [PostalMime](https://postal-mime.postalsys.com/) | MIME parsing in Light | MIT-0 |
 | [Lucide](https://lucide.dev) (`lucide-static`) | UI icons (inlined at build time) | ISC |
 
 > The complete license list for the whole dependency chain — including dev

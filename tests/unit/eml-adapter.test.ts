@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getAnyAttachment, parseAny } from '../../src/main/parser/AnyMessage';
 import { sanitizeEmailHtml } from '../../src/main/parser/sanitize';
+import { emlBytes } from '../../src/main/parser/detect';
 
 const FIXTURES = join(__dirname, '..', 'fixtures');
 const load = (name: string) => readFileSync(join(FIXTURES, name));
@@ -46,6 +47,16 @@ describe('parseAny — archivos .eml (RFC 5322)', () => {
     expect(result.document.metadata.from.email).toBe('ana.perez@example.com');
     // El plist final de metadatos no debe colarse en el cuerpo.
     expect(result.document.bodyHtml).not.toContain('plist');
+  });
+
+  it('respeta el número de bytes de EMLX con CRLF y rechaza longitudes incoherentes', () => {
+    const mime = Buffer.from('Subject: Día\r\n\r\n☃');
+    const wrapped = (length: string) => Buffer.concat([Buffer.from(length + '\r\n'), mime, Buffer.from('<plist/>')]);
+    expect(emlBytes(wrapped(String(mime.length)))).toEqual(mime);
+    expect(emlBytes(mime)).toBe(mime);
+    for (const length of ['0', '-1', '20abc', '999', '99999999999999999']) {
+      expect(emlBytes(wrapped(length))).toBeNull();
+    }
   });
 
   it('un .msg renombrado a .eml se detecta por contenido (FR-05)', async () => {

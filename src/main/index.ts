@@ -1,7 +1,9 @@
 import { clearBatch, registerReview } from './review';
+import { fetchImage } from './remote-images';
+import { fileArgument } from './light-file';
 import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
-import { readFile, writeFile, mkdir, mkdtemp } from 'node:fs/promises';
+import { writeFile, mkdir, mkdtemp } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, protocol, session, shell } from 'electron';
 import type {
@@ -19,6 +21,7 @@ import type {
 import { MAX_PNG_HEIGHT } from '@shared/types';
 import { isExecutableAttachment } from '@shared/executable';
 import { sanitizeAttachmentName } from '@shared/attachment-name';
+import { saveUniqueAttachment } from './attachment-save';
 import {
   exportEml,
   exportPdf,
@@ -41,6 +44,7 @@ import {
 } from './associate';
 import { MAX_EMBEDDED_DEPTH } from './parser/limits';
 import { getAllAttachmentHashes, getAnyAttachment, isCfbf } from './parser/AnyMessage';
+import { emlBytes } from './parser/detect';
 import { MsgAdapter } from './parser/MsgAdapter';
 import { addRecent, clearRecents, existingRecents } from './recents';
 import { parseAuthResults, parseReceivedChain } from './headers-analysis';
@@ -62,10 +66,19 @@ interface WindowDocument {
   buffer: Buffer;
   /** Profundidad de anidado de este documento (OBJ-S2). */
   embeddedDepth: number;
+  images: AbortController;
 }
 
 /** Documento activo por webContents.id. */
 const docs = new Map<number, WindowDocument>();
+const opening = new Map<number, symbol>();
+
+function discardDocument(id: number): void {
+  opening.delete(id);
+  docs.get(id)?.images.abort();
+  docs.delete(id);
+}
+
 /** Directorios temporales creados por "Abrir adjunto"; se purgan al salir. */
 const tempDirs = new Set<string>();
 let mainWindow: BrowserWindow | null = null;
@@ -114,7 +127,8 @@ async function exportToPath(
   state: WindowDocument,
   format: ExportFormat,
   filePath: string,
-  pngAcceptTruncation: boolean
+  pngAcceptTruncation: boolean,
+  includeSourcePath: boolean
 ): Promise<ExportResult> {
   const doc = state.document;
   const locale = app.getLocale();
@@ -122,11 +136,6 @@ async function exportToPath(
     case 'pdf':
       return exportPdf(doc, filePath);
     case 'eml':
-      if (!isCfbf(state.buffer)) {
-        // El origen ya es RFC 5322: copia byte a byte.
-        await writeFile(filePath, state.buffer);
-        return { ok: true, filePath };
-      }
       return exportEml(state.buffer, filePath);
     case 'png':
       return exportPng(doc, filePath, pngAcceptTruncation);
@@ -142,10 +151,10 @@ async function exportToPath(
     case 'mht':
       return exportMht(doc, state.buffer, filePath, buildPrintableHtml(doc, locale));
     case 'json':
-      await writeFile(filePath, documentToJson(doc), 'utf-8');
+      await writeFile(filePath, documentToJson(doc, includeSourcePath), { mode: 0o600 });
       return { ok: true, filePath };
     case 'zip':
-      return exportZip(doc, state.buffer, filePath, isCfbf(state.buffer), buildPrintableHtml(doc, locale));
+      return exportZip(doc, state.buffer, filePath, isCfbf(state.buffer), buildPrintableHtml(doc, locale), includeSourcePath);
   }
 }
 
@@ -343,7 +352,7 @@ function createAppWindow(isMain: boolean): BrowserWindow {
   const wcId = win.webContents.id;
   win.on('closed', () => {
     clearBatch(wcId);
-    docs.delete(wcId);
+    discardDocument(wcId);
     if (isMain) mainWindow = null;
   });
 
@@ -384,11 +393,7 @@ function loadRenderer(win: BrowserWindow): Promise<void> {
 }
 
 function msgPathFromArgv(argv: string[], cwd: string): string | null {
-  const candidate = argv
-    .slice(1)
-    .find((a) => !a.startsWith('-') && /\.(msg|eml|emlx)$/i.test(a));
-  if (!candidate) return null;
-  return candidate.startsWith('/') ? candidate : join(cwd, candidate);
+  return fileArgument(argv.slice(1), cwd) ?? null;
 }
 
 function openInMainWindow(path: string): void {
@@ -401,27 +406,30 @@ function openInMainWindow(path: string): void {
 
 /** Carga + parseo en worker y entrega a la ventana indicada. */
 async function openDocument(filePath: string, win: BrowserWindow): Promise<LoadResult> {
-  const result = await parseFile(filePath);
-  if (result.ok) {
-    try {
-      docs.set(win.webContents.id, {
-        document: result.document,
-        buffer: await readFile(filePath),
-        embeddedDepth: 0
-      });
-    } catch (e) {
-      const failed: LoadResult = {
-        ok: false,
-        error: { code: 'not-found', detail: e instanceof Error ? e.message : String(e) }
-      };
-      win.webContents.send('document-loaded', failed);
-      return failed;
-    }
-    win.setTitle(`${basename(filePath)} — MsgEater Full`);
+  const id = win.webContents.id;
+  const request = Symbol();
+  discardDocument(id);
+  opening.set(id, request);
+  if (win.isFocused()) setExportEnabled(false);
+
+  const { result, original } = await parseFile(filePath);
+  // Una apertura anterior nunca debe reemplazar una posterior ni deshacer «Nuevo».
+  if (win.isDestroyed() || opening.get(id) !== request) return { ok: false, error: { code: 'not-found' } };
+  opening.delete(id);
+  if (result.ok && original) {
+    docs.set(id, {
+      document: result.document,
+      buffer: Buffer.from(original),
+      embeddedDepth: 0,
+      images: new AbortController()
+    });
+    win.setTitle(basename(filePath) + ' — MsgEater Full');
     addRecent(filePath);
     refreshMenu();
+  } else {
+    win.setTitle('MsgEater Full');
   }
-  setExportEnabled(docs.has(win.webContents.id));
+  if (win.isFocused()) setExportEnabled(docs.has(id));
   win.webContents.send('document-loaded', result);
   return result;
 }
@@ -569,10 +577,8 @@ function registerIpc(): void {
         const saved: string[] = [];
         for (const target of targets) {
           const data = await getAnyAttachment(state.buffer, target.id);
-          if (!data) continue;
-          const path = join(dir, uniqueName(sanitizeAttachmentName(target.fileName), saved));
-          await writeFile(path, data.content);
-          saved.push(path);
+          if (!data) return { ok: false, reason: 'error', detail: `Adjunto ilegible: ${target.fileName}` };
+          saved.push(await saveUniqueAttachment(dir, target.fileName, data.content));
         }
         return { ok: true, savedPaths: saved };
       } catch (e2) {
@@ -610,7 +616,11 @@ function registerIpc(): void {
     });
     if (canceled || !filePath) return { ok: false, reason: 'cancelled' };
 
-    return exportToPath(state, req.format, filePath, req.acceptTruncation ?? false);
+    try {
+      return await exportToPath(state, req.format, filePath, req.acceptTruncation ?? false, req.includeSourcePath === true);
+    } catch (err) {
+      return { ok: false, reason: 'error', detail: err instanceof Error ? err.message : String(err) };
+    }
   });
 
   // FR adicional: impresión con diálogo del sistema (menú Archivo).
@@ -621,7 +631,7 @@ function registerIpc(): void {
   });
 
   // "Guardar como": mismos formatos que Exportar (congruencia) + el original.
-  ipcMain.handle('save-as', async (e): Promise<ExportResult> => {
+  ipcMain.handle('save-as', async (e, includeSourcePath?: boolean): Promise<ExportResult> => {
     const state = docs.get(e.sender.id);
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!state || !win) return { ok: false, reason: 'error', detail: 'Sin documento' };
@@ -638,7 +648,7 @@ function registerIpc(): void {
     try {
       const format = formatFromExtension(extname(filePath));
       // PNG en "Guardar como" no pregunta por truncado: se acepta sin más.
-      if (format) return await exportToPath(state, format, filePath, true);
+      if (format) return await exportToPath(state, format, filePath, true, includeSourcePath === true);
       // Extensión del original o desconocida: copia byte a byte del buffer.
       await writeFile(filePath, state.buffer);
       return { ok: true, filePath };
@@ -649,10 +659,10 @@ function registerIpc(): void {
 
   // "Nuevo": descarta el documento de la ventana y vuelve al estado inicial.
   ipcMain.handle('clear-document', (e) => {
-    docs.delete(e.sender.id);
+    discardDocument(e.sender.id);
     const win = BrowserWindow.fromWebContents(e.sender);
     win?.setTitle('MsgEater Full');
-    setExportEnabled(false);
+    if (win?.isFocused()) setExportEnabled(false);
   });
 
   // Vista de código fuente: cabeceras completas + cuerpo (análisis técnico).
@@ -670,7 +680,7 @@ function registerIpc(): void {
       headers = parts?.transportHeaders ?? '';
       body = parts?.bodyHtml ?? parts?.bodyText ?? '';
     } else {
-      const text = state.buffer.toString('utf-8');
+      const text = (emlBytes(state.buffer) ?? state.buffer).toString('utf-8');
       const sep = text.search(/\r?\n\r?\n/);
       headers = sep >= 0 ? text.slice(0, sep) : text;
       body = sep >= 0 ? text.slice(sep).trimStart() : '';
@@ -812,37 +822,12 @@ function registerIpc(): void {
     if (typeof path === 'string' && path) shell.showItemInFolder(path);
   });
 
-  // Imágenes remotas bajo demanda: ÚNICA excepción al bloqueo de red (NFR-03),
-  // y solo tras consentimiento explícito en el renderer. Se usa el fetch de
-  // Node (no la pila de Chromium): no pasa por el filtro de sesión, por eso
-  // aquí se revalida protocolo, tipo y tamaño antes de devolver la imagen.
-  ipcMain.handle('load-remote-image', async (_e, url: string): Promise<RemoteImageResult> => {
-    if (typeof url !== 'string') return { ok: false, reason: 'error' };
-    let parsed: URL;
-    try {
-      parsed = new URL(url);
-    } catch {
-      return { ok: false, reason: 'error' };
-    }
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return { ok: false, reason: 'error' };
-    }
-    const MAX_BYTES = 25 * 1024 * 1024;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
-    try {
-      const resp = await fetch(url, { signal: controller.signal, redirect: 'follow' });
-      if (!resp.ok) return { ok: false, reason: 'error' };
-      const type = (resp.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
-      if (!type.startsWith('image/')) return { ok: false, reason: 'not-image' };
-      const buf = Buffer.from(await resp.arrayBuffer());
-      if (buf.length === 0 || buf.length > MAX_BYTES) return { ok: false, reason: 'too-large' };
-      return { ok: true, dataUri: `data:${type};base64,${buf.toString('base64')}` };
-    } catch {
-      return { ok: false, reason: 'error' };
-    } finally {
-      clearTimeout(timer);
-    }
+  // Sólo por petición del usuario y con la misma política de red que en Light.
+  ipcMain.handle('load-remote-image', async (e, url: string): Promise<RemoteImageResult> => {
+    const state = docs.get(e.sender.id);
+    if (!state || e.senderFrame !== e.sender.mainFrame) return { ok: false, reason: 'error' };
+    const result = await fetchImage(url, state.images.signal);
+    return state.images.signal.aborted ? { ok: false, reason: 'error' } : result;
   });
 
   ipcMain.handle('get-locale', () => app.getLocale());
@@ -901,7 +886,8 @@ async function openEmbedded(senderWcId: number, attachmentId: number): Promise<L
   docs.set(win.webContents.id, {
     document: result.document,
     buffer: Buffer.from(inner.content),
-    embeddedDepth: parent.embeddedDepth + 1
+    embeddedDepth: parent.embeddedDepth + 1,
+    images: new AbortController()
   });
   win.setTitle(`${meta.fileName} — MsgEater Full`);
   // La ventana nueva recoge su documento vía get-current-document al iniciar.
@@ -1013,15 +999,4 @@ async function confirmExecutableAction(
 /** Toast en el renderer de la ventana indicada (UI-06). */
 function notify(win: BrowserWindow, message: string, path?: string, isError = false): void {
   win.webContents.send('toast', { message, path, isError });
-}
-
-function uniqueName(fileName: string, saved: string[]): string {
-  const taken = new Set(saved.map((p) => basename(p)));
-  if (!taken.has(fileName)) return fileName;
-  const ext = extname(fileName);
-  const stem = fileName.slice(0, fileName.length - ext.length);
-  for (let i = 2; ; i++) {
-    const candidate = `${stem} (${i})${ext}`;
-    if (!taken.has(candidate)) return candidate;
-  }
 }

@@ -23,6 +23,7 @@ jobs:
       # que SÍ se distribuyen en el binario (--omit=dev evita el ruido de las
       # herramientas de desarrollo, que no viajan en el AppImage).
       - run: npm audit --omit=dev --audit-level=high
+      - run: shellcheck scripts/install.sh
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run fixtures
@@ -57,8 +58,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npx electron-builder --linux --publish never
-      - run: npx electron-builder -c electron-builder.light.yml --linux --publish never
+      - run: npm run package:linux
       - name: Verificar tamaño del artefacto (NFR-06 ≤150 MB)
         run: |
           for f in release/*.AppImage release/light/*.AppImage; do
@@ -87,11 +87,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      # Sin firma en CI: exige CSC_LINK/CSC_KEY_PASSWORD + notarización para release.
-      - run: npx electron-builder --mac --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - run: npx electron-builder -c electron-builder.light.yml --mac --publish never
+      - run: npm run package:mac
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

@@ -101,7 +101,8 @@ reportada.
   exportaciones) — el visor muestra además un *diff* de lo eliminado.
 - **Bloqueo de red saliente** a nivel de sesión: ningún recurso del mensaje
   sale a Internet salvo que el usuario pida explícitamente cargar una imagen
-  remota bloqueada (NFR-03).
+  remota bloqueada (NFR-03). Ambos escritorios admiten solo HTTPS público,
+  sin cookies ni redirecciones, con un límite de 5 MiB y 12 segundos por imagen.
 - El parsing ocurre en un *worker thread* aislado del proceso main.
 - Función **Unlink** para inutilizar todos los enlaces de un correo sospechoso,
   y advertencia de confianza antes de abrir cualquier enlace externo.

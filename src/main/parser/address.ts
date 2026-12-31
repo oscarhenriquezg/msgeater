@@ -5,7 +5,12 @@
  * solo el nombre para mostrar.
  */
 export function isUsableSmtp(value: string | undefined | null): boolean {
-  return Boolean(value && value.includes('@') && !value.startsWith('/'));
+  return Boolean(value && value.includes('@') && !value.trimStart().startsWith('/'));
+}
+
+/** mailparser puede incorporar una dirección X.500 sin SMTP al nombre visible. */
+export function displayName(name: string | undefined): string {
+  return (name ?? '').replace(/(?:^|\s)\/o=[^/]*\/(?:ou|cn)=.*$/i, '').trim();
 }
 
 /** Primera candidata con forma SMTP; '' si solo hay DN o nada. */

@@ -1,7 +1,7 @@
 {
   "name": "msgeater",
   "desktopName": "msgeater.desktop",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Visor y analizador local de mensajes MSG, EML y EMLX para Linux y macOS",
   "scripts": {
     "test": "vitest run",
@@ -69,7 +69,8 @@
     "jsdom": "^30.0.1",
     "mailparser": "^3.15.17",
     "parse5": "^8.1.1",
-    "rtf-stream-parser": "^4.0.0"
+    "rtf-stream-parser": "^4.0.0",
+    "tldts": "^7.4.11"
   },
   "overrides": {
     "esbuild": "^0.28.1",

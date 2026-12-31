@@ -1,6 +1,6 @@
 # MsgEater
 
-**MsgEater 0.9.0** · [Instalar en una línea](#instalación) · [Comparar ediciones](docs/EDICIONES.md) · [Novedades](CHANGELOG.md)
+**MsgEater 0.10.0** · [Instalar en una línea](#instalación) · [Comparar ediciones](docs/EDICIONES.md) · [Novedades](CHANGELOG.md)
 
 <p align="center">
   <a href="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml"><img src="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -96,7 +96,8 @@ equipo.
 
 | Característica | Detalle |
 |---|---|
-| **Barra de herramientas** | Iconos [Lucide](https://lucide.dev): Nuevo · Abrir · Guardar como · Copiar · Buscar · zoom del cuerpo · oscurecer el cuerpo · Unlink · resaltar enlaces engañosos · código fuente · Exportar · Acerca de (Imprimir sigue en el menú, Ctrl+P) |
+| **Lectura en primer plano** | En Full y Light, usa **Buscar** (Ctrl/Cmd+F) y **Revisar sin abrir** para comparar dominios cuando aparezca una alerta. Esc cierra el detalle. |
+| **Barra de herramientas de Full** | Abrir, Buscar, Lotes y Exportar quedan visibles. **Más** reúne Guardar como, Copiar, zoom, fondo oscuro, controles de enlaces, análisis, cabeceras, código fuente y cierre del mensaje. |
 | **Exportar** (9 formatos) | **PDF** (A4/Carta), **EML**, **PNG** (+copiar al portapapeles), **HTML**, **TXT**, **Markdown**, **MHT** (web con imágenes embebidas), **JSON** (pipelines) y **ZIP** (correo + metadata + cuerpos + adjuntos) |
 | **Rutas locales** | JSON y ZIP omiten la ruta de origen por defecto. En la consola, usa `--json --include-path` solo si necesitas la ruta. |
 | **Guardar como…** | Un diálogo con **los mismos formatos que Exportar** (+ el original); el formato se decide por la extensión elegida (Ctrl+S) |
@@ -108,7 +109,7 @@ equipo.
 | **Adjuntos** | Abre o guarda un archivo. **Guardar todos** conserva los archivos existentes y añade un número a los duplicados. |
 | **Copiar** | Direcciones con un clic (o todas por campo) · metadatos como texto o JSON |
 | **Archivos recientes** | Últimos 10, persistentes, en el menú Archivo |
-| **Asociación con el SO** | Diálogo para elegir qué tipos (.msg/.eml/.emlx) abre la app (Linux vía xdg-mime; macOS guía de Finder) |
+| **Asociación con el SO** | En Full y Light de escritorio, usa **Asociar archivos** para elegir qué formatos abre cada visor al hacer doble clic (`.msg`, `.eml`, `.emlx`) en macOS y Linux. |
 
 ### 🔬 Análisis técnico (vista de código fuente)
 
@@ -126,13 +127,15 @@ equipo.
 
 Elige una edición. El instalador detecta el sistema, comprueba el SHA-256 del paquete y actualiza la edición seleccionada. Full y Light pueden convivir.
 
+El instalador muestra la versión instalada y pide confirmación antes de reemplazarla. Si respondes que no, conserva la instalación. Tras instalar, pregunta por separado si quieres retirar otras copias detectadas de esa edición. En macOS busca en `~/Applications` y `/Applications` y ofrece enviar la copia global a la Papelera. En Linux revisa DEB, RPM y el AppImage del instalador. Para automatizar una actualización o reinstalación en el mismo destino usa `--replace`. Esta opción no autoriza retirar duplicados ni volver a una versión anterior.
+
 **Full** incluye análisis, revisión por lotes, consola y exportación.
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)"
 ```
 
-**Light** permite leer un mensaje, inspeccionar enlaces y elegir las imágenes que se descargan.
+**Light** abre cada correo en **Formato original** con scripts y descargas remotas bloqueados. Si el diseño dificulta la lectura, selecciona **Lectura** para simplificarlo.
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)" -- --light
@@ -141,15 +144,15 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater
 [Revisa el script](scripts/install.sh) antes de ejecutarlo. Los comandos consultan la [última publicación estable](https://github.com/oscarhenriquezg/msgeater/releases/latest). Light requiere una publicación que incluya sus paquetes, a partir de 0.9.0. Si la edición falta, el instalador se detiene.
 
 - **Linux x86_64** usa DEB en Debian y derivados, RPM para Full en Fedora y compatibles, y AppImage en los demás casos. Los paquetes nativos requieren `sudo`. Para usar AppImage sin privilegios, añade `-- --appimage` al comando de Full o `--appimage` al de Light. El ejecutable queda en `~/.local/bin`. Si FUSE no está disponible, la entrada del menú usa `--appimage-extract-and-run`.
-- **macOS Intel y Apple Silicon** usa el ZIP universal e instala `MsgEater.app` o `MsgEater Light.app` en `~/Applications`. Comprueba el paquete antes de reemplazar una copia anterior. La versión 0.9.0 lleva firma ad hoc y carece de notarización de Apple. El instalador respeta la cuarentena de macOS.
+- **macOS Intel y Apple Silicon** usa el ZIP universal e instala `MsgEater.app` o `MsgEater Light.app` en `~/Applications`. Comprueba el paquete antes de reemplazar una copia anterior. La versión 0.10.0 lleva firma ad hoc y carece de notarización de Apple. El instalador respeta la cuarentena de macOS.
 
 Para comprobar qué instalaría el script desde una copia del repositorio o usar una carpeta de paquetes locales de confianza, ejecuta uno de estos comandos.
 
 ```bash
 bash scripts/install.sh --dry-run
 bash scripts/install.sh --light --dry-run
-bash scripts/install.sh --from release/0.9.0
-bash scripts/install.sh --from release/0.9.0 --light
+bash scripts/install.sh --from release/0.10.0
+bash scripts/install.sh --from release/0.10.0 --light
 ```
 
 ### Descarga manual y verificación
@@ -189,6 +192,17 @@ detalle de qué prueba cada uno está en
 **[docs/VERIFY-RELEASE.md](docs/VERIFY-RELEASE.md)**, y el modelo de
 protección en tiempo de ejecución (sandbox, sanitización, bloqueo de red)
 está en **[SECURITY.md](SECURITY.md)**.
+
+### Redirecciones de confianza y VirusTotal
+
+En **Full**, abre **Más → Redirecciones de confianza**. En **Light**, pulsa **Redirecciones** al pie del mensaje. La lista empieza vacía y se guarda localmente por edición. En el HTML autónomo depende del almacenamiento del navegador.
+
+1. Desde una alerta, pulsa **Agregar intermediario** o escribe un dominio exacto como `nam01.safelinks.protection.outlook.com`. Para todas las regiones de Microsoft, usa la opción de Safe Links.
+2. Conserva el parámetro `url` para Outlook. Para un intermediario corporativo, indica el nombre del parámetro que contiene la dirección HTTP o HTTPS. Guarda los cambios. Puedes desactivar o eliminar la regla después.
+3. El escudo con flecha indica que el intermediario está autorizado. Pasa el ratón para consultar el destino declarado. Al abrir se conserva el enlace corporativo original. El visor interpreta hasta cinco saltos HTTPS sin seguirlos en red. Un destino opaco, ambiguo o distinto del dominio anunciado conserva el aviso. La regla no certifica la seguridad del sitio.
+4. Full permite copiar o pegar reglas en JSON. Los lotes usan las reglas vigentes al iniciarse. Vuelve a procesar un lote para aplicar cambios. La consola sigue usando el análisis sin reglas personales.
+
+Pulsa **SHA-256** junto al adjunto para copiar su huella o consultar el informe de VirusTotal en el navegador. Solo al confirmar se comparte la huella, nunca el archivo. La falta de informe no implica que el archivo sea seguro. **VirusTotal** al pie del mensaje también permite elegir enlaces. Puedes copiar la dirección y abrir el formulario vacío. Revisa su contenido antes de pegarla. Los indicadores consultados pueden hacerse públicos. Evita datos internos, personales y de acceso. [Guía de VirusTotal](https://docs.virustotal.com/docs/searching)
 
 ## Limitaciones conocidas (por diseño)
 

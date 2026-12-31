@@ -177,10 +177,10 @@ export class MsgAdapter {
    * usarlo en bucle costaría N parseos completos; aquí se abre una vez y se
    * itera, igual que hace `getEmlParts`.
    */
-  static getAttachmentHashes(buffer: Buffer, digest: (bytes: Uint8Array) => string): { id: number; sha256: string }[] {
+  static getAttachmentHashes<T>(buffer: Buffer, digest: (bytes: Uint8Array) => T): { id: number; sha256: T }[] {
     try {
       const { reader, fields } = readMsg(buffer);
-      const out: { id: number; sha256: string }[] = [];
+      const out: { id: number; sha256: T }[] = [];
       (fields.attachments ?? []).slice(0, MAX_ATTACHMENTS).forEach((a, id) => {
         try {
           const { content } = reader.getAttachment(a);

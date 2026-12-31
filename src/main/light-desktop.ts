@@ -2,6 +2,8 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'elect
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { open } from 'node:fs/promises';
+import { registerAssociations } from './associate';
+import { registerRules } from './redirects';
 import { fileArgument } from './light-file';
 import { fetchImage } from './remote-images';
 import { webUrl } from '@shared/light-links';
@@ -69,6 +71,8 @@ function launch(): void {
   app.on('window-all-closed', () => app.quit());
 
   void app.whenReady().then(() => {
+    registerRules(trusted);
+    registerAssociations('light', trusted);
     const local = session.fromPartition('light-session');
     local.setPermissionRequestHandler((_contents, _permission, cb) => cb(false));
     local.setPermissionCheckHandler(() => false);
@@ -94,6 +98,8 @@ function launch(): void {
       ...(process.platform === 'darwin' ? [{role:'appMenu' as const}] : []),
       {label: es ? 'Archivo' : 'File', submenu:[
         {label:es ? 'Abrir correo…' : 'Open message…', accelerator:'CmdOrCtrl+O', click:()=>void choose()},
+        {label:es ? 'Asociar tipos de archivo…' : 'Associate file types…',
+          click:() => win?.webContents.send('light:associate')},
         {role:'close'}
       ]},
       {role:'editMenu'}, {label: es ? 'Ver' : 'View', submenu:[{role:'zoomIn'},{role:'zoomOut'},{role:'resetZoom'}]}

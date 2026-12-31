@@ -5,7 +5,7 @@
 import contrast from 'lucide-static/icons/contrast.svg?raw';
 import copy from 'lucide-static/icons/copy.svg?raw';
 import filePlusCorner from 'lucide-static/icons/file-plus-corner.svg?raw';
-import fileSearchCorner from 'lucide-static/icons/file-search-corner.svg?raw';
+import search from 'lucide-static/icons/search.svg?raw';
 import folderOpen from 'lucide-static/icons/folder-open.svg?raw';
 import link2Off from 'lucide-static/icons/link-2-off.svg?raw';
 import save from 'lucide-static/icons/save.svg?raw';
@@ -22,7 +22,7 @@ export const ICONS = {
   new: filePlusCorner,
   open: folderOpen,
   save,
-  search: fileSearchCorner,
+  search,
   copy,
   export: squareArrowUpRight,
   zoomIn,

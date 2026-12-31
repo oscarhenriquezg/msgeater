@@ -5,6 +5,7 @@ import { parseAny } from './AnyMessage';
 import { readMessageFile } from './input';
 
 export interface ParseJob {
+  rules?: import('@shared/redirects').Rule[];
   id: number;
   path: string;
   /** Contenido ya disponible cuando se abre un mensaje adjunto. */
@@ -18,11 +19,11 @@ export interface ParseReply {
   original?: ArrayBuffer;
 }
 
-parentPort?.on('message', async ({ id, path, bytes }: ParseJob) => {
+parentPort?.on('message', async ({ id, path, bytes, rules }: ParseJob) => {
   try {
     const input = bytes ? { ok: true, buffer: Buffer.from(bytes) } as const : await readMessageFile(path);
     const result = input.ok ? await parseAny(input.buffer, path) : input;
-    if (result.ok) result.document.signals = computeSignals(result.document);
+    if (result.ok) result.document.signals = computeSignals(result.document, rules);
     const original = input.ok && result.ok && !bytes ? input.buffer.buffer : undefined;
     parentPort?.postMessage({ id, result, original } satisfies ParseReply, original ? [original] : []);
   } catch (e) {

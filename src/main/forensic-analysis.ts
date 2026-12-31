@@ -1,3 +1,4 @@
+import type { Rule } from '@shared/redirects';
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5';
 import type { MessageHop, MsgDocument, Signal } from '@shared/types';
 import { buildSignals } from '@shared/forensics';
@@ -86,7 +87,7 @@ export function documentRoute(doc: MsgDocument): MessageHop[] {
 }
 
 /** La consola necesita ambos resultados. Analizar el HTML una sola vez por mensaje. */
-export function analyzeDocument(doc: MsgDocument): { signals: Signal[]; iocs: Iocs } {
+export function analyzeDocument(doc: MsgDocument, rules: Rule[] = []): { signals: Signal[]; iocs: Iocs } {
   const headers = doc.rawHeaders ?? '';
   // Sin cabeceras (p. ej. un .msg sin PidTagTransportMessageHeaders) todavía
   // se pueden analizar adjuntos y enlaces del cuerpo.
@@ -97,13 +98,13 @@ export function analyzeDocument(doc: MsgDocument): { signals: Signal[]; iocs: Io
     addresses: parseAddressHeaders(headers),
     attachments: doc.attachments,
     urls: iocs.urls,
-    links,
+    links, rules,
     sameOrganization
   });
   return { signals, iocs };
 }
 
 /** Señales de riesgo del documento. Lista vacía = nada detectado (≠ "seguro"). */
-export function computeSignals(doc: MsgDocument): Signal[] {
-  return analyzeDocument(doc).signals;
+export function computeSignals(doc: MsgDocument, rules: Rule[] = []): Signal[] {
+  return analyzeDocument(doc, rules).signals;
 }

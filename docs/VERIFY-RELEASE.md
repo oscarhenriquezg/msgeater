@@ -87,7 +87,7 @@ de *verificar* (no solo inspeccionar).
 
 ## 4. Firma / notarización (macOS)
 
-Los paquetes 0.9.0 de macOS llevan firma **ad hoc**. Se comprueba con
+Los paquetes 0.10.0 de macOS llevan firma **ad hoc**. Se comprueba con
 `codesign --verify --deep --strict "$HOME/Applications/MsgEater.app"`.
 Para Light, sustituye el nombre por `MsgEater Light.app`. La verificación
 local de integridad no acredita la identidad del desarrollador. Estas

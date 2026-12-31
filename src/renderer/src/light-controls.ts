@@ -1,3 +1,7 @@
+import { renderAddress } from './link-address';
+import { reputationButton } from './reputation';
+import { rules, markRoute, warningNeeded } from './redirects';
+import { setImages, showRisks } from './reader';
 import { inspectLink, webUrl, type LightBridge } from '@shared/light-links';
 
 export const desktop = (window as Window & { lightDesktop?: LightBridge }).lightDesktop;
@@ -14,6 +18,7 @@ const leaveDialog = dialog('leave-dialog');
 type Destination = NonNullable<ReturnType<typeof inspectLink>>;
 type ImageInfo = { url: string; alt: string; data?: string };
 let links: Destination[] = [];
+export const destinations = () => links;
 let resources: ImageInfo[] = [];
 let pending: Destination | null = null;
 let epoch = 0;
@@ -27,13 +32,12 @@ el('image-warning').textContent = tr(
   'Downloads may reveal your IP address and confirm that you opened the email. This choice applies to this message only.');
 el('all-label').textContent = tr('Seleccionar todas las disponibles', 'Select all available images');
 el('leave-title').textContent = tr('¿Abrir en el navegador?', 'Open in browser?');
-el('leave-note').textContent = tr('Comprueba el dominio antes de continuar.', 'Check the domain before you continue.');
+el('leave-note').textContent = tr('Comprueba el dominio subrayado antes de continuar.', 'Check the underlined domain before continuing.');
 el('visit').textContent = tr('Abrir enlace', 'Open link');
 el('format-note').textContent = tr('En este navegador, usa «Ver enlaces» para abrir un destino en esta vista.',
   'In this browser, use “View links” to open a destination in this view.');
 el('risks-note').textContent = tr('El texto visible y el destino pueden diferir. Estas señales no determinan si el sitio es legítimo.',
   'Link text and destination can differ. These signals do not establish whether a site is legitimate.');
-el('details').textContent = tr('Ver destinos', 'Review destinations');
 el('dismiss').textContent = tr('Cerrar', 'Close');
 el('dismiss').onclick = () => dialog('risk-dialog').close();
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-cancel]')) {
@@ -48,6 +52,7 @@ function report(message = ''): void {
 
 function warning(link: Destination): string {
   const reasons = [];
+  if (link.unresolved) reasons.push(tr('Destino sin verificar.', 'Unverified destination.'));
   if (link.mismatch) reasons.push(tr('El texto muestra ', 'The text shows ') + link.shown +
     tr(' y el destino es ', ' but the destination is ') + link.real + '.');
   if (link.lookalike) reasons.push(tr('Posible imitación con caracteres similares en ', 'Possible lookalike characters in ') + link.lookalike + '.');
@@ -60,8 +65,7 @@ function confirmLink(index: number): void {
   pending = link;
   el('link-warning').hidden = !warning(link);
   el('link-warning').textContent = warning(link);
-  el('link-host').textContent = new URL(link.url).host;
-  el('link-address').textContent = link.url;
+  renderAddress(el('link-address'), link, el('link-host'));
   leaveDialog.showModal();
   leaveDialog.querySelector('button')?.focus();
 }
@@ -89,6 +93,7 @@ function wireLinks(root: HTMLElement | Document): void {
     if (!link) continue;
     const reason = warning(link);
     node.title = (reason ? reason + '\n' : '') + link.url;
+    markRoute(node, link);
     node.setAttribute('role', 'link');
     node.setAttribute('aria-disabled', String(!linksOn.checked));
     node.tabIndex = linksOn.checked ? 0 : -1;
@@ -109,9 +114,8 @@ function syncLinks(): void {
   if (frame.contentDocument) wireLinks(frame.contentDocument);
 }
 linksOn.onchange = syncLinks;
-el('details').onclick = () => listLinks(true);
 el('destinations').onclick = () => listLinks(false);
-function listLinks(riskyOnly: boolean): void {
+export function listLinks(riskyOnly: boolean): void {
   el('risks-title').textContent = riskyOnly ? tr('Enlaces que conviene revisar', 'Links worth checking') :
     tr('Enlaces del correo', 'Message links');
   const list = el('suspects');
@@ -124,7 +128,7 @@ function listLinks(riskyOnly: boolean): void {
     if (warning(link)) reason.className = 'risk';
     const url = document.createElement('code');
     url.className = 'preview-url';
-    url.textContent = link.url;
+    renderAddress(url, link);
     item.append(reason, url);
     if (linksOn.checked) {
       const review = document.createElement('button');
@@ -132,6 +136,7 @@ function listLinks(riskyOnly: boolean): void {
       review.onclick = () => { dialog('risk-dialog').close(); confirmLink(index); };
       item.append(review);
     }
+    item.append(reputationButton(link.destination ?? link.url, false));
     list.append(item);
   }
   dialog('risk-dialog').showModal();
@@ -139,6 +144,7 @@ function listLinks(riskyOnly: boolean): void {
 
 function updateButton(): void {
   const remaining = resources.filter(r => !r.data).length;
+  setImages(remaining);
   images.hidden = !resources.length;
   images.disabled = loading || !remaining;
   images.textContent = loading ? tr('Cargando…', 'Loading…') : remaining
@@ -274,11 +280,11 @@ export function clearControls(): void {
 // Primero se capturan los destinos, luego el lector elimina todos los href.
 // Sólo los índices de estas tablas se trasladan a las dos vistas.
 export function collectControls(doc: Document): void {
-  for (const node of doc.querySelectorAll('[data-light-link],[data-light-image],[data-alert]')) {
-    for (const attr of ['data-light-link', 'data-light-image', 'data-alert']) node.removeAttribute(attr);
+  for (const node of doc.querySelectorAll('[data-light-link],[data-light-image],[data-alert],[data-redirect-ok]')) {
+    for (const attr of ['data-light-link', 'data-light-image', 'data-alert', 'data-redirect-ok']) node.removeAttribute(attr);
   }
   for (const a of doc.querySelectorAll('a[href]')) {
-    const link = inspectLink(a.getAttribute('href')!, a.textContent?.trim() || a.querySelector('img')?.alt || '');
+    const link = inspectLink(a.getAttribute('href')!, a.textContent?.trim() || a.querySelector('img')?.alt || '', rules);
     if (link) a.setAttribute('data-light-link', String(links.push(link) - 1));
   }
   const indexes = new Map<string, number>();
@@ -300,10 +306,14 @@ export function collectControls(doc: Document): void {
   }
   el('destinations').hidden = !links.length;
   el('destinations').textContent = tr('Ver enlaces', 'View links') + ' (' + links.length + ')';
-  const n = links.filter(l => warning(l)).length;
-  el('notice').hidden = !n;
-  el('alert-title').textContent = tr('⚠ Posibles enlaces engañosos', '⚠ Potentially misleading links') + ' · ' + n;
+  showRisks(links.filter(warningNeeded));
   updateButton();
+}
+
+export function refreshLinks() {
+  links = links.map(link => inspectLink(link.url, link.shown, rules)!);
+  showRisks(links.filter(warningNeeded));
+  syncLinks();
 }
 
 export function activateControls(): void {

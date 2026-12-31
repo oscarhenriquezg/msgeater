@@ -4,6 +4,8 @@
  * metadatos; la escritura a disco ocurre en main bajo demanda.
  */
 
+import type { AssociationApi } from './associations';
+import type { RulesApi } from './redirects';
 import type { ReviewApi } from './review';
 import type { Signal } from './forensics';
 
@@ -29,6 +31,8 @@ export interface MsgAttachmentMeta {
   contentId?: string;
   /** Adjunto que es a su vez un mensaje .msg incrustado (OBJ-S2). */
   isEmbeddedMsg: boolean;
+  /** Light calcula la huella en el worker. Full la solicita bajo demanda. */
+  sha256?: string;
   /** Documento ofimático con un proyecto VBA (macros). Sin analizar: solo se
    *  busca la huella del proyecto en los bytes, nunca se ejecuta nada. */
   hasMacros?: boolean;
@@ -120,7 +124,8 @@ export type RemoteImageResult =
   | { ok: false; reason: 'error' | 'too-large' | 'not-image' };
 
 /** API expuesta al renderer vía contextBridge (preload). */
-export interface MsgEaterApi extends ReviewApi {
+export interface MsgEaterApi extends ReviewApi, RulesApi, AssociationApi {
+  refreshSignals(): Promise<Signal[] | null>;
   /** Abre el diálogo nativo de "Abrir archivo" y carga el .msg elegido. */
   openFileDialog(): Promise<LoadResult | null>;
   /** Carga un archivo arrastrado (el renderer solo conoce la ruta). */
@@ -160,8 +165,6 @@ export interface MsgEaterApi extends ReviewApi {
   viewSource(): void;
   /** Info para el diálogo "Acerca de" (versión, repo, plataforma). */
   getAppInfo(): Promise<{ version: string; repoUrl: string; platform: string }>;
-  /** Asocia los tipos de archivo elegidos con la app (FR-01, Linux). */
-  associateTypes(exts: string[]): void;
   /**
    * Al inicio: ¿debe ofrecerse asociar los tipos de correo? `offer` es true solo
    * en la ventana principal (Linux) si no están asociados y no se descartó antes.

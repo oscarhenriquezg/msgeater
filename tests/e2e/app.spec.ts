@@ -269,6 +269,8 @@ test.describe('exportaciones (FR-11/12/13, criterio 4)', () => {
     await launch(join(FIXTURES, 'html-basic.msg'));
     const out = join(dir, 'guardado.md');
     await stubSaveDialog(out);
+    await expect(page.locator('#subject')).toHaveText('Informe trimestral Q2');
+    await page.click('#more');
     await page.locator('#btn-save-as').click();
     await expect(page.locator('.toast')).toBeVisible();
     // El formato se decide por la extensión elegida → congruente con Exportar.
@@ -316,7 +318,9 @@ test('clic en enlace: advertencia (diálogo propio) antes de salir del visor', a
   await page.frameLocator('#body-frame').locator('a', { hasText: 'Ver detalle' }).click();
   // El diálogo propio muestra la URL en una caja (no se abre nada todavía).
   await expect(page.locator('#leave-dialog')).toBeVisible();
-  await expect(page.locator('#leave-url')).toHaveValue('https://intranet.example.com/q2');
+  await expect(page.locator('#leave-url')).toHaveText('https://intranet.example.com/q2');
+  await expect(page.locator('#leave-url strong')).toHaveText('example.com');
+  await expect(page.locator('#link-host strong')).toHaveText('example.com');
   expect(await app.evaluate(() => (globalThis as { __opened?: string }).__opened)).toBe('');
   // Confirmar abre el enlace en el navegador.
   await page.locator('#btn-leave-open').click();
@@ -353,7 +357,9 @@ test('zoom y modo oscuro afectan solo al cuerpo; copiar vuelca su texto', async 
   const body = page.frameLocator('#body-frame').locator('body');
 
   // Zoom: acercar/alejar cambian el zoom del cuerpo, no el de la ventana.
+  await page.click('#more');
   await page.locator('#btn-zoom-in').click();
+  await page.click('#more');
   await page.locator('#btn-zoom-in').click();
   await expect(body).toHaveCSS('zoom', '1.2');
   await expect.poll(() => app.evaluate(({ BrowserWindow }) =>
@@ -361,6 +367,7 @@ test('zoom y modo oscuro afectan solo al cuerpo; copiar vuelca su texto', async 
   )).toBe(0);
 
   // Modo oscuro (accesibilidad): clase __dark y estado aria-pressed.
+  await page.click('#more');
   await page.locator('#btn-dark-body').click();
   await expect(body).toHaveClass(/__dark/);
   // Fondo oscuro y texto claro forzados (legibilidad WCAG 1.4.3), incluso para
@@ -372,6 +379,7 @@ test('zoom y modo oscuro afectan solo al cuerpo; copiar vuelca su texto', async 
   await expect(page.locator('#btn-dark-body')).toHaveAttribute('aria-pressed', 'true');
 
   // Copiar sin selección: vuelca todo el cuerpo conservando el formato (HTML).
+  await page.click('#more');
   await page.locator('#btn-copy').click();
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain('Informe');
   expect(await app.evaluate(({ clipboard }) => clipboard.readHTML())).toMatch(/<(b|h1|p)\b/i);
@@ -387,6 +395,7 @@ test('zoom y modo oscuro afectan solo al cuerpo; copiar vuelca su texto', async 
     sel.removeAllRanges();
     sel.addRange(range);
   });
+  await page.click('#more');
   await page.locator('#btn-copy').click();
   expect((await app.evaluate(({ clipboard }) => clipboard.readText())).trim()).toBe('Q2');
   expect(await app.evaluate(({ clipboard }) => clipboard.readHTML())).toMatch(/<b\b/i);
@@ -425,12 +434,14 @@ test('toggle de enlaces engañosos con diálogo tipo Unlink', async () => {
   await expect(body.locator('a#bad')).not.toHaveClass(/__link-mismatch/);
   await expect(page.locator('#btn-link-warn')).toHaveAttribute('aria-pressed', 'false');
   // Activar: botón → diálogo de confirmación → confirmar.
+  await page.click('#more');
   await page.locator('#btn-link-warn').click();
   await expect(page.locator('#linkwarn-dialog')).toBeVisible();
   await page.locator('#btn-linkwarn-confirm').click();
   await expect(body.locator('a#bad')).toHaveClass(/__link-mismatch/);
   await expect(page.locator('#btn-link-warn')).toHaveAttribute('aria-pressed', 'true');
   // Desactivar de la misma forma.
+  await page.click('#more');
   await page.locator('#btn-link-warn').click();
   await page.locator('#btn-linkwarn-confirm').click();
   await expect(body.locator('a#bad')).not.toHaveClass(/__link-mismatch/);
@@ -439,6 +450,7 @@ test('toggle de enlaces engañosos con diálogo tipo Unlink', async () => {
 
 test('Acerca de: diálogo in-app con la versión', async () => {
   await launch(join(FIXTURES, 'html-basic.msg'));
+  await page.click('#more');
   await page.locator('#btn-about').click();
   await expect(page.locator('#about-dialog')).toBeVisible();
   await expect(page.locator('#about-version')).toHaveText(/^v\d/);
@@ -453,20 +465,24 @@ test('Asociar tipos muestra las opciones de la plataforma sin cambiar el sistema
     BrowserWindow.getAllWindows()[0]?.webContents.send('menu-action', { type: 'associate' })
   );
   await expect(page.locator('#associate-dialog')).toBeVisible();
+  await expect(page.locator('#associate-types input:visible')).toHaveCount(3);
   if (process.platform === 'darwin') {
-    await expect(page.locator('#associate-types')).toBeHidden();
+    // Electron sin empaquetar no puede convertirse en el visor de los correos.
     await expect(page.locator('#associate-intro')).toContainText('Finder');
-    await page.locator('#btn-associate-confirm').click();
-  } else {
-    await expect(page.locator('#associate-types input:visible')).toHaveCount(3);
-    await page.locator('#btn-associate-cancel').click();
+    await expect(page.locator('#btn-associate-confirm')).toBeHidden();
   }
+  await page.locator('#btn-associate-cancel').click();
+  await page.click('#more');
+  await page.click('#btn-associate');
+  await expect(page.locator('#associate-title')).toContainText('MsgEater Full');
+  await page.keyboard.press('Escape');
   await expect(page.locator('#associate-dialog')).toBeHidden();
 });
 
 test('Nuevo: vuelve al estado inicial sin mensaje', async () => {
   await launch(join(FIXTURES, 'html-basic.msg'));
   await expect(page.locator('#subject')).toHaveText('Informe trimestral Q2');
+  await page.click('#more');
   await page.locator('#btn-new').click();
   await expect(page.locator('#empty-state')).toBeVisible();
   await expect(page.locator('#header')).toBeHidden();
@@ -479,6 +495,7 @@ test('vista de código fuente: resaltado y búsqueda propios', async () => {
   await launch(join(FIXTURES, 'sample.eml'));
   await expect(page.locator('#subject')).toHaveText('Correo EML de prueba');
   const winPromise = app.waitForEvent('window', { timeout: 15000 });
+  await page.click('#more');
   await page.locator('#btn-source').click();
   const src = await winPromise;
   // Cabeceras del .eml visibles y con resaltado de clave.
@@ -515,6 +532,7 @@ test('resalta enlaces cuyo texto aparenta otro dominio (anti-phishing)', async (
   await page.click('#btn-forensics-close');
   const body = page.frameLocator('#body-frame');
   // El resaltado está desactivado por defecto: activarlo primero.
+  await page.click('#more');
   await page.locator('#btn-link-warn').click();
   await page.locator('#btn-linkwarn-confirm').click();
   // El texto dice paypal.com pero el href va a evil-phish.example → marcado.
@@ -590,9 +608,10 @@ test('asociar desde el ofrecimiento registra los tres tipos de correo', async ()
   // Captura las extensiones que el renderer pide asociar.
   await app.evaluate(({ ipcMain }) => {
     (globalThis as { __assoc?: string[] }).__assoc = [];
-    ipcMain.removeAllListeners('associate-types');
-    ipcMain.on('associate-types', (_e, exts: string[]) => {
+    ipcMain.removeHandler('associate-types');
+    ipcMain.handle('associate-types', (_e, exts: string[]) => {
       (globalThis as { __assoc?: string[] }).__assoc = exts;
+      return { platform:'linux', available:true, associated:exts };
     });
   });
   await expect(page.locator('#assoc-offer-dialog')).toBeVisible();
@@ -634,6 +653,7 @@ test('triaje: el aviso de señales aparece solo en el correo sospechoso', async 
 
 test('triaje: sin cadena Received la sección de ruta no se muestra vacía', async () => {
   await launch(join(FIXTURES, 'html-basic.msg'));
+  await page.click('#more');
   await page.click('#btn-analysis');
   await expect(page.locator('#forensics-dialog')).toBeVisible();
   await expect(page.locator('#forensics-hashes-box')).toBeVisible();
@@ -651,6 +671,7 @@ test('triaje: el panel es accesible desde la barra aunque no haya señales', asy
   // Sin señales no hay alerta, pero el botón de análisis debe estar disponible:
   // los indicadores y los hashes sirven igual en un correo normal.
   await expect(page.locator('#forensics')).toBeHidden();
+  await page.click('#more');
   await page.click('#btn-analysis');
   await expect(page.locator('#forensics-dialog')).toBeVisible();
 
@@ -759,6 +780,7 @@ test('Full: revisión por lote, cabeceras y resumen sin rutas', async () => {
     expect(text).not.toContain(FIXTURES);
     await page.click('#review-rows button');
     await expect(page.locator('#subject')).toHaveText('Verifica tu cuenta');
+    await page.click('#more');
     await page.click('#btn-headers');
     await expect(page.locator('#auth-summary')).toContainText('DMARC');
     await page.fill('#header-search','received');
@@ -770,4 +792,94 @@ test('Full: revisión por lote, cabeceras y resumen sin rutas', async () => {
     await page.click('#review-clear');
     await expect(page.locator('#review-rows tr')).toHaveCount(0);
   } finally { rmSync(dir, {recursive:true, force:true}); }
+});
+
+test('Full: revisar el destino sin salir y volver al mensaje con Escape', async () => {
+  await launch(join(FIXTURES, 'phishing-link.msg'));
+  await expect(page.locator('#shown-domain')).toHaveText('paypal.com');
+  await expect(page.locator('#real-domain')).toHaveText('evil-phish.example');
+  await page.click('#details');
+  await expect(page.locator('#dest-links code').first()).toContainText('evil-phish.example');
+  await expect(page.locator('#dest-links a')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#details')).toBeFocused();
+  await page.click('#details');
+  await page.click('#dest-analysis');
+  await expect(page.locator('#forensics-dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.click('#more');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#more')).toBeFocused();
+  await page.click('#more');
+  await page.click('#btn-new');
+  await expect(page.locator('#notice')).toBeHidden();
+  await expect(page.locator('#dest-links')).toBeEmpty();
+  await expect(page.locator('#filename')).toBeEmpty();
+});
+
+test('Full: Safe Links en visor y lote, revisión externa solo tras confirmación', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'msgeater-safe-'));
+  const file = join(dir,'sample.eml');
+  const host = 'nam01.safelinks.protection.outlook.com';
+  const target = 'https://empresa.example/report?id=private';
+  const wrapper = 'https://' + host + '/?url=' + encodeURIComponent(target) + '&data=token';
+  writeFileSync(file, 'Subject: Test\r\nContent-Type: text/html\r\n\r\n<a href="' + wrapper + '">empresa.example</a>');
+  try {
+    await launch(file);
+    await app.evaluate(({shell,dialog}, path) => {
+      shell.openExternal = async url => { Reflect.set(globalThis, 'lastOpened',url); };
+      dialog.showOpenDialog = async () => ({canceled:false,filePaths:[path]});
+    },file);
+    const opened = () => app.evaluate(() => Reflect.get(globalThis,'lastOpened'));
+    await expect(page.locator('#real-domain')).toHaveText(host);
+    await page.click('#offer-rule');
+    await expect(page.locator('#rule-domain')).toHaveValue(host);
+    await page.click('#rule-save');
+    await expect(page.locator('#notice')).toBeHidden();
+    await expect(page.locator('#forensics')).toBeHidden();
+    const a = page.frameLocator('#body-frame').locator('a');
+    await expect(a).toHaveAttribute('data-redirect-ok','');
+    await a.click();
+    await expect(page.locator('#leave-dialog')).toContainText('empresa.example/report');
+    await expect(page.locator('#link-host strong')).toHaveText('empresa.example');
+    await expect(page.locator('#leave-url strong')).toHaveText(['empresa.example','outlook.com']);
+    await page.keyboard.press('Escape');
+    await page.click('#vt-open');
+    await page.click('#vt-items button');
+    await expect(page.locator('#vt-value')).toHaveValue(target);
+    expect(await opened()).toBeUndefined();
+    await page.click('#vt-go');
+    await expect.poll(opened).toBe('https://www.virustotal.com/gui/home/url');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.click('#btn-review');
+    await page.click('#review-pick');
+    await expect(page.locator('#review-rows tr')).toHaveCount(1);
+    await page.selectOption('#review-filter','signals');
+    await expect(page.locator('#review-rows tr')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await expect(page.frameLocator('#body-frame').locator('a')).toHaveAttribute('data-redirect-ok','');
+    await page.click('#more');
+    await page.click('#redirect-settings');
+    await page.uncheck('#rule-list input');
+    await page.click('#rule-save');
+    await expect(page.locator('#notice')).toBeVisible();
+    await expect(page.locator('#forensics')).toBeVisible();
+  } finally { rmSync(dir, {recursive:true,force:true}); }
+});
+
+test('Full: el informe externo solo recibe el SHA-256 tras confirmar', async () => {
+  await launch(join(FIXTURES,'html-basic.msg'));
+  await app.evaluate(({shell}) => {
+    shell.openExternal = async url => { Reflect.set(globalThis,'lastOpened',url); };
+  });
+  await page.click('#vt-open');
+  await page.locator('#vt-items button').first().click();
+  const hash = await page.inputValue('#vt-value');
+  expect(hash).toMatch(/^[0-9a-f]{64}$/);
+  const opened = () => app.evaluate(() => Reflect.get(globalThis,'lastOpened'));
+  expect(await opened()).toBeUndefined();
+  await page.click('#vt-go');
+  await expect.poll(opened).toBe('https://www.virustotal.com/gui/file/' + hash + '/detection');
 });

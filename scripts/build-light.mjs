@@ -19,6 +19,9 @@ const script = ui.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const hash = createHash('sha256').update(script).digest('base64');
 const icon = await readFile('src/renderer/src/assets/icon-toolbar.png', 'base64');
 const html = (await readFile('src/light/index.html', 'utf8'))
+  .replace('<!--OPEN_ICON-->', await readFile('node_modules/lucide-static/icons/folder-open.svg', 'utf8'))
+  .replace('<!--FIND_ICON-->', await readFile('node_modules/lucide-static/icons/search.svg', 'utf8'))
+  .replace('/* READER_CSS */', await readFile('src/renderer/src/reader.css', 'utf8'))
   .replaceAll('ICON_DATA', icon).replace('APP_HASH', hash)
   .replace('<!--APP-->', () => '<script>' + script + '</script>');
 await mkdir('dist', { recursive: true });

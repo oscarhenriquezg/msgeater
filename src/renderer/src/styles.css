@@ -136,13 +136,6 @@ h1 {
   border-bottom: 1px solid var(--border);
   padding: 8px 16px;
 }
-.toolbar .divider { width: 1px; align-self: stretch; background: var(--border); margin: 2px 2px; }
-/* Empuja Exportar y Acerca de al extremo derecho. El margin-left:auto actúa
-   por LÍNEA, así que también los mantiene a la derecha cuando la barra envuelve
-   en pantallas estrechas; el spacer puede colapsar a 0 en ese caso. */
-.toolbar .spacer { flex: 1 1 0; min-width: 0; }
-.toolbar .export-wrap { margin-left: auto; }
-.iconbtn { padding: 6px 8px; line-height: 0; }
 .toolbar svg { width: 17px; height: 17px; stroke-width: 2; vertical-align: middle; }
 .toolbar img.brand-icon { width: 18px; height: 18px; vertical-align: middle; }
 .exportbtn {
@@ -203,7 +196,7 @@ h1 {
 
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn:disabled:hover { border-color: var(--border); }
-.iconbtn[aria-pressed='true'] {
+#more-panel button[aria-pressed='true'] {
   background: var(--accent);
   color: var(--accent-text);
   border-color: var(--accent);
@@ -409,17 +402,6 @@ dialog p { font-size: 13.5px; }
 .about-egg b { display: block; margin-bottom: 4px; }
 .about-dialog .dialog-actions { justify-content: center; }
 
-/* Diálogo "Asociar tipos de archivo" */
-.assoc-types { display: flex; flex-direction: column; gap: 2px; }
-.assoc-types label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 2px;
-  cursor: pointer;
-  font-size: 13px;
-}
-
 /* Ofrecimiento de asociación: casilla "no volver a preguntar". */
 .assoc-offer-skip {
   display: flex;
@@ -432,45 +414,11 @@ dialog p { font-size: 13.5px; }
 }
 
 /* ---------- Búsqueda (Ctrl+F) ---------- */
-.findbar {
-  position: fixed;
-  top: 8px;
-  right: 16px;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
-  padding: 6px 8px;
-}
-.findbar input {
-  font: inherit;
-  font-size: 13px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--bg);
-  color: var(--text);
-  padding: 4px 8px;
-  width: 200px;
-}
-.findbar input:focus { outline: 2px solid var(--accent); }
-#find-count { font-size: 12px; min-width: 48px; text-align: center; }
-.findbtn {
-  border: none;
-  background: none;
-  color: var(--text);
-  font-size: 15px;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-.findbtn:hover { background: var(--chip-bg); }
+
 
 /* ---------- Barra de estado de enlaces (anti-phishing) ---------- */
 .linkbar {
+  pointer-events: none;
   position: fixed;
   bottom: 0;
   left: 0;
@@ -648,8 +596,6 @@ dialog p { font-size: 13.5px; }
 }
 
 /* MsgEater Full · revisión y cabeceras */
-.toolbar .iconbtn { padding: 6px 8px; }
-.toolbar { gap: 6px; }
 #review-welcome { vertical-align: middle; }
 .review-results tr td:last-child { font-size: 12px; }
 .review-panel { width: min(1020px, 94vw); max-width: none; max-height: 94vh; padding: 20px; }
@@ -686,3 +632,26 @@ dialog p { font-size: 13.5px; }
 #header-fields { white-space: pre-wrap; padding: 14px; font: 13px/1.65 monospace; overflow-wrap: anywhere; }
 #auth-summary span { font: 12px monospace; background: var(--chip-bg); padding: 5px 9px; border-radius: 6px; margin-bottom: 12px; }
 #review-welcome { margin-left: 6px; }
+
+:root { --text:var(--ink); --text-muted:var(--muted); --border:var(--line); --chip-bg:var(--wash) }
+#reader {flex:1; min-height:0; grid-template-rows:minmax(0,1fr)}
+.reader-pane {display:flex; flex-direction:column}
+#body-frame {min-width:0; min-height:0; padding-inline:var(--reader-pad)}
+#app:has(#btn-dark-body[aria-pressed=true]) #body-frame {background:#1a1a1a}
+.more-wrap {position:relative}
+#more-panel {
+  position:absolute; top:calc(100% + 6px); right:0; z-index:35;
+  padding:6px; background:var(--surface); border:1px solid var(--line);
+  box-shadow:0 10px 30px #10245220; border-radius:10px; width:278px;
+  max-height:calc(100dvh - 110px); overflow:auto;
+}
+#more-panel button {width:100%; text-align:left}
+#more-panel button:is(#btn-zoom-in,#btn-unlink,#btn-analysis,#btn-about) {border-top-color:var(--line)}
+#more-panel button[aria-pressed=true]::after {content:'✓'; margin-left:auto}
+#dest-links {max-height:50dvh; overflow:auto; overflow-wrap:anywhere}
+#dest-links code {display:block; margin-top:6px; padding:12px; background:var(--wash)}
+@media(max-width:840px) {
+  #reader {grid-template-rows:auto minmax(0,1fr)}
+  .reader-actions .brand span {display:none}
+  .reader-pane header {padding-block:14px; max-height:32dvh}
+}

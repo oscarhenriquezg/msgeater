@@ -14,6 +14,12 @@ work=''
 stage=''
 destination=''
 installed=false
+replace=false
+current=''
+system_version=''
+deb_version=''
+rpm_version=''
+portable=''
 
 info() { printf '==> %s\n' "$1"; }
 warn() { printf 'Aviso: %s\n' "$1" >&2; }
@@ -21,11 +27,13 @@ err() { printf 'Error: %s\n' "$1" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
-Uso: bash scripts/install.sh [--full | --light] [--appimage] [--dry-run] [--from CARPETA]
+Uso: bash scripts/install.sh [--full | --light] [--appimage] [--replace] [--dry-run] [--from CARPETA]
   --full       Instalar o actualizar MsgEater Full (opción predeterminada).
   --light      Instalar o actualizar MsgEater Light por separado.
   --appimage   Usar la variante portátil en Linux sin instalar paquetes del sistema.
-  --dry-run    Mostrar el paquete seleccionado sin descargarlo ni instalarlo.
+  --replace    Autorizar la actualización o reinstalación en el mismo destino.
+               Las copias adicionales requieren confirmación independiente.
+  --dry-run    Mostrar versiones y paquete sin descargarlo ni instalarlo.
   --from DIR   Leer SHA256SUMS y los paquetes de una carpeta local de confianza.
 EOF
 }
@@ -79,16 +87,20 @@ download() {
     --connect-timeout 20 --max-time 900 -o "$2" "$1" || err "No se pudo descargar $1."
 }
 
-verify_package() {
+checksum() {
   local digest
   if command -v sha256sum >/dev/null 2>&1; then
-    digest=$(sha256sum < "$package")
+    digest=$(sha256sum < "$1")
   elif command -v shasum >/dev/null 2>&1; then
-    digest=$(shasum -a 256 < "$package")
+    digest=$(shasum -a 256 < "$1")
   else
     err 'Hace falta sha256sum o shasum para verificar la descarga.'
   fi
-  [ "${digest%% *}" = "$expected" ] || err "El SHA-256 de $asset no coincide. Se cancela la instalación."
+  printf '%s\n' "${digest%% *}"
+}
+
+verify_package() {
+  [ "$(checksum "$package")" = "$expected" ] || err "El SHA-256 de $asset no coincide. Se cancela la instalación."
   info "SHA-256 verificado para $asset"
 }
 
@@ -118,20 +130,124 @@ linux_pkg_family() {
   else echo appimage; fi
 }
 
-# Sólo de la edición elegida. Si la actualización falla se conserva la anterior.
+# No se ejecuta la aplicación instalada para consultar sus metadatos.
+mac_version() {
+  local plist="$1/Contents/Info.plist" found
+  [ -d "$1" ] && [ ! -L "$1" ] && [ -f "$plist" ] &&
+    [ "$(plutil -extract CFBundleIdentifier raw "$plist" 2>/dev/null)" = "$bundle_id" ] || return 1
+  found=$(plutil -extract CFBundleShortVersionString raw "$plist" 2>/dev/null) || return 1
+  [[ "$found" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || return 1
+  printf '%s\n' "$found"
+}
+
+appimage_version() {
+  local digest recorded
+  digest=$(checksum "$appimage")
+  # Las ediciones anteriores no guardaban la versión al renombrar el AppImage.
+  case "$edition:$digest" in
+    full:7aad4bc40c02a7b009fef477c46f9e35b36c8b4ec5a8a1eecaf0950d0d296262) echo 0.8.0 ;;
+    full:42dcbfc43a9119e00441587298a16b636cb3b565ac958c1071c06c6e7c617514|light:afc683de65926077a8da191f6b43bd27454d748bf2b9937f50ed5d6f94d5d9db) echo 0.9.0 ;;
+    *)
+      if [ "$family" = appimage ] && [ "$digest" = "$expected" ]; then
+        echo "$version"
+      elif [ -f "$desktop" ] && grep -Fqx "X-MsgEater-SHA256=$digest" "$desktop"; then
+        recorded=$(sed -n 's/^X-MsgEater-Version=//p' "$desktop")
+        if [[ "$recorded" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then echo "$recorded"; else echo desconocida; fi
+      else echo desconocida; fi ;;
+  esac
+}
+
+detect_installed() {
+  local status
+  if [ "$family" = mac ]; then
+    bundle_id=io.github.oscarhenriquez.msgeater
+    if [ "$edition" = light ]; then bundle_id="$bundle_id.light"; fi
+    destination="$HOME/Applications/$product.app"
+    system_app="/Applications/$product.app"
+    if [ -e "$destination" ] || [ -L "$destination" ]; then
+      current=$(mac_version "$destination") || err "Se conserva el destino desconocido en $destination."
+      info "$product $current instalado en $destination"
+    fi
+    if [ -d "$system_app" ] && ! [ "$system_app" -ef "$destination" ]; then
+      system_version=$(mac_version "$system_app") || system_version=''
+      if [ -n "$system_version" ]; then info "$product $system_version instalado en $system_app"; fi
+    fi
+  else
+    appimage="$HOME/.local/bin/$prefix.AppImage"
+    desktop="$HOME/.local/share/applications/$package_id.desktop"
+    if [ -f "$appimage" ] && [ ! -L "$appimage" ]; then
+      portable=$(appimage_version)
+      info "$product · AppImage · versión $portable en $appimage"
+    fi
+    status=$(dpkg-query -W -f='${Status} ${Version}' "$package_id" 2>/dev/null || true)
+    case "$status" in *" ok installed "*) deb_version=${status##* } ;; esac
+    rpm_version=$(rpm -q --qf '%{VERSION}' "$package_id" 2>/dev/null) || rpm_version=''
+    if [ -n "$deb_version" ]; then info "$product $deb_version instalado (DEB)"; fi
+    if [ -n "$rpm_version" ]; then info "$product $rpm_version instalado (RPM)"; fi
+    case "$family" in
+      deb) current=$deb_version ;;
+      rpm) current=$rpm_version ;;
+      appimage) current=$portable ;;
+    esac
+  fi
+}
+
+# Compara la versión de la aplicación sin la revisión del paquete Linux.
+is_newer() {
+  awk -v old="$1" -v new="$version" 'BEGIN {
+    sub(/^[0-9]+:/, "", old)
+    split(old, a, /[.-]/); split(new, b, /[.]/)
+    for (i=1; i<=3; i++) if (a[i]+0 != b[i]+0) exit !(a[i]+0 > b[i]+0)
+    exit 1
+  }'
+}
+
+approve_replace() {
+  [ -n "$current" ] || return 0
+  local question="¿Reemplazar $product $current por $version? Se eliminará la copia actual de este destino."
+  if [ "$current" = "$version" ]; then
+    question="Ya tienes $product $version. ¿Reinstalar y sustituir la copia actual?"
+  elif is_newer "$current"; then
+    warn "La instalación $current es más reciente que $version."
+    question="¿Reemplazar $product $current por la versión anterior $version?"
+  elif "$replace" && [ "$current" != desconocida ]; then return 0; fi
+  if "$replace" && [ "$current" = "$version" ]; then return 0; fi
+  if ! confirm "$question"; then
+    info "Se conserva $product $current. Instalación cancelada."
+    exit 0
+  fi
+}
+
+# La copia global nunca se retira antes de validar e instalar la de usuario.
+reconcile_macos() {
+  [ -n "$system_version" ] || return 0
+  if is_newer "$system_version"; then
+    warn "Se conserva la versión más reciente en $system_app."
+    return 0
+  fi
+  if confirm "¿Enviar a la Papelera la copia adicional de $product $system_version en $system_app?"; then
+    if [ "$(mac_version "$system_app")" != "$system_version" ] || [ "$system_app" -ef "$destination" ]; then
+      warn "La copia ha cambiado. Se conserva $system_app."
+    elif ! trash "$system_app"; then
+      warn "No se pudo mover a la Papelera. Se conserva $system_app."
+    fi
+  fi
+}
+
+# Sólo se ofrecen copias de la edición elegida, después de instalar con éxito.
 reconcile_linux() {
-  if [ "$family" != appimage ] && [ -f "$appimage" ] &&
-      confirm "¿Retirar el AppImage anterior de $product para evitar duplicados?"; then
+  if [ "$family" != appimage ] && [ -n "$portable" ] && [ "$portable" != desconocida ] &&
+      ! is_newer "$portable" && confirm "¿Retirar $product $portable de $appimage para evitar duplicados?"; then
     rm -- "$appimage"
-    if [ -f "$desktop" ]; then rm -- "$desktop"; fi
+    if [ -f "$desktop" ] && grep -Fq "Exec=\"$appimage\"" "$desktop"; then rm -- "$desktop"; fi
     update-desktop-database "$(dirname "$desktop")" >/dev/null 2>&1 || true
   fi
-  if [ "$family" != deb ] && dpkg -s "$package_id" >/dev/null 2>&1 &&
-      confirm "¿Retirar el paquete DEB anterior de $product?"; then
+  if [ "$family" != deb ] && [ -n "$deb_version" ] && ! is_newer "$deb_version" &&
+      confirm "¿Retirar el paquete DEB de $product $deb_version?"; then
     sudo dpkg -r "$package_id"
   fi
-  if [ "$family" != rpm ] && rpm -q "$package_id" >/dev/null 2>&1 &&
-      confirm "¿Retirar el paquete RPM anterior de $product?"; then
+  if [ "$family" != rpm ] && [ -n "$rpm_version" ] && ! is_newer "$rpm_version" &&
+      confirm "¿Retirar el paquete RPM de $product $rpm_version?"; then
     sudo rpm -e "$package_id"
   fi
 }
@@ -153,6 +269,7 @@ install_appimage() {
   apps_dir=$(dirname "$desktop")
   mkdir -p "$bin_dir" "$apps_dir"
   [ ! -d "$appimage" ] && [ ! -d "$desktop" ] || err 'El destino ya existe como directorio.'
+  [ ! -L "$appimage" ] && [ ! -L "$desktop" ] || err 'Se conserva el enlace simbólico existente.'
   stage=$(mktemp -d "$bin_dir/.msgeater.XXXXXXXX")
   cp "$package" "$stage/app"
   chmod 755 "$stage/app"
@@ -166,19 +283,28 @@ Type=Application
 Name=$product
 Exec="$appimage"$options %f
 Icon=$package_id
+X-MsgEater-Version=$version
+X-MsgEater-SHA256=$expected
 MimeType=application/vnd.ms-outlook;message/rfc822;application/x-emlx;
 Categories=Office;
 Terminal=false
 EOF
+  if [ -f "$appimage" ]; then ln "$appimage" "$stage/previous" || cp -p "$appimage" "$stage/previous"; fi
   mv -f "$stage/app" "$appimage"
-  mv -f "$stage/entry" "$desktop"
+  if ! mv -f "$stage/entry" "$desktop"; then
+    if [ -f "$stage/previous" ]; then
+      if ! mv -f "$stage/previous" "$appimage"; then
+        warn "Conserva el AppImage anterior en $stage/previous"
+        stage=''
+      fi
+    else rm -f "$appimage"; fi
+    err 'No se pudo actualizar la entrada del menú.'
+  fi
   update-desktop-database "$apps_dir" >/dev/null 2>&1 || true
   info "Ejecutable en $appimage"
 }
 
 install_linux() {
-  appimage="$HOME/.local/bin/$prefix.AppImage"
-  desktop="$HOME/.local/share/applications/$package_id.desktop"
   case "$family" in
     deb)
       if command -v apt-get >/dev/null 2>&1; then sudo apt-get install -y "$package"
@@ -190,15 +316,12 @@ install_linux() {
       else sudo rpm -Uvh "$package"; fi ;;
     appimage) install_appimage ;;
   esac
-  if ! "$force_appimage"; then reconcile_linux; fi
+  reconcile_linux
 }
 
 install_macos() {
-  local apps="$HOME/Applications" new plist bundle_id
-  bundle_id=io.github.oscarhenriquez.msgeater
-  if [ "$edition" = light ]; then bundle_id="$bundle_id.light"; fi
+  local apps="$HOME/Applications" new plist
   mkdir -p "$apps"
-  destination="$apps/$product.app"
   stage=$(mktemp -d "$apps/.msgeater.XXXXXXXX")
   new="$stage/new/$product.app"
   ditto -x -k "$package" "$stage/new" || err 'No se pudo extraer el ZIP.'
@@ -213,14 +336,14 @@ install_macos() {
     warn 'La versión anterior 0.8.0 se distribuyó sin firma de macOS.'
   fi
   if [ -e "$destination" ] || [ -L "$destination" ]; then
-    [ ! -L "$destination" ] &&
-      [ "$(plutil -extract CFBundleIdentifier raw "$destination/Contents/Info.plist")" = "$bundle_id" ] ||
-      err "Se conserva el destino desconocido en $destination."
+    [ -n "$current" ] && [ "$(mac_version "$destination")" = "$current" ] ||
+      err "El destino ha cambiado. Se conserva $destination."
     mv "$destination" "$stage/previous.app"
   fi
   mv "$new" "$destination"
   installed=true
   info "Aplicación en $destination"
+  reconcile_macos
 }
 
 main() {
@@ -230,6 +353,7 @@ main() {
       --full|full) edition=full ;;
       --light|light) edition=light ;;
       --appimage) force_appimage=true ;;
+      --replace) replace=true ;;
       --dry-run) dry_run=true ;;
       --from)
         [ "$#" -ge 2 ] && [ -d "$2" ] || err 'Indica la carpeta local después de --from.'
@@ -277,7 +401,9 @@ main() {
     err "Falta $asset en la carpeta indicada."
   fi
   info "$os $arch · $asset"
+  detect_installed
   if "$dry_run"; then info "SHA-256 esperado $expected"; return; fi
+  approve_replace
   package="$work/$asset"
   if [ -n "$source_dir" ]; then
     cp "$source_dir/$asset" "$package" || err "No se pudo leer $asset."

@@ -1,6 +1,6 @@
 # Guía de usuario — interfaz externa de MsgEater
 
-Esta guía describe **Full 0.9.0**. Consulta la [comparación de ediciones](EDICIONES.md)
+Esta guía describe **Full 0.10.0**. Consulta la [comparación de ediciones](EDICIONES.md)
 para usar Light y la [instalación en una línea](../README.md#instalación) para ambas.
 
 Documentación de referencia de la interfaz externa: cómo se invoca la
@@ -60,7 +60,7 @@ msgeater --analyze --json correo.eml otro.eml
 # propio archivo (queda en ~/.local/bin/MsgEater.AppImage)
 ~/.local/bin/MsgEater.AppImage --analyze correo.eml
 
-# AppImage 0.9.0 en un entorno sin FUSE
+# AppImage 0.10.0 en un entorno sin FUSE
 ~/.local/bin/MsgEater.AppImage --appimage-extract-and-run --analyze --json correo.eml
 
 # Desde el repositorio
@@ -390,17 +390,22 @@ Exportable a PDF, HTML o TXT, e imprimible.
 
 ## 7. Asociación con el sistema operativo
 
-*Archivo → Asociar tipos de archivo…* abre un diálogo para elegir cuáles de los
-tres tipos (`.msg`, `.eml`, `.emlx`) debe abrir MsgEater al hacer doble clic.
+En Full y Light de escritorio, pulsa **Asociar archivos** en la pantalla
+inicial o entra en **Archivo → Asociar tipos de archivo…**. Con un correo
+abierto, Light muestra el botón en la barra y Full lo incluye en **Más**.
 
-- **Linux**: escribe un `.desktop` y el MIME a nivel de usuario en
-  `~/.local/share/` y fija el predeterminado con `xdg-mime`. No requiere root
-  y funciona igual con AppImage, paquete instalado o modo desarrollo.
-- **macOS**: no hay registro programático; el diálogo muestra las instrucciones
-  para hacerlo desde Finder (*Obtener información → Abrir con → Cambiar todo*).
+Marca los formatos que quieras abrir con esa edición al hacer doble clic
+(`.msg`, `.eml`, `.emlx`) y pulsa **Asociar seleccionados**. Los que ya usan
+ese visor aparecen como **Ya asociado**. Los demás conservan su aplicación
+actual. Para cambiar de edición, repite el proceso desde el visor que prefieras.
 
-La app ofrece esta asociación una vez al inicio si detecta que no está hecha;
-puede desestimarse permanentemente.
+- En **macOS**, confirma el cambio si el sistema lo solicita. Si la opción
+  automática no está disponible, selecciona un archivo en Finder y usa
+  *Obtener información → Abrir con → Cambiar todo…*.
+- En **Linux**, la aplicación registra el visor para tu usuario con
+  `xdg-mime`, sin permisos de administrador.
+
+La versión HTML de Light se ejecuta en el navegador y carece de esta opción.
 
 ## 8. Red y privacidad
 

@@ -1,6 +1,6 @@
 # MsgEater
 
-**MsgEater 0.9.0** · [One-line install](#installation) · [Compare editions (Spanish)](docs/EDICIONES.md) · [Changes](CHANGELOG.md)
+**MsgEater 0.10.0** · [One-line install](#installation) · [Compare editions (Spanish)](docs/EDICIONES.md) · [Changes](CHANGELOG.md)
 
 <p align="center">
   <a href="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml"><img src="https://github.com/oscarhenriquezg/msgeater/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -93,7 +93,8 @@ them, sanitize them — and display them without letting them leave your machine
 
 | Feature | Detail |
 |---|---|
-| **Toolbar** | [Lucide](https://lucide.dev) icons: New · Open · Save as · Copy · Find · body zoom · darken body · Unlink · highlight deceptive links · source view · Export · About (Print stays in the menu, Ctrl+P) |
+| **Reading view** | In Full and Light, use **Find** (Ctrl/Cmd+F) and **Review without opening** to compare domains when a warning appears. Esc closes the details. |
+| **Full toolbar** | Open, Find, Batches and Export stay visible. **More** contains Save as, Copy, zoom, dark background, link controls, analysis, headers, source and Close message. |
 | **Export** (9 formats) | **PDF** (A4/Letter), **EML**, **PNG** (+copy to clipboard), **HTML**, **TXT**, **Markdown**, **MHT** (web page with embedded images), **JSON** (pipelines) and **ZIP** (message + metadata + bodies + attachments) |
 | **Local paths** | JSON and ZIP omit the source path by default. Use `--json --include-path` in the CLI when you need the path. |
 | **Save as…** | A dialog with **the same formats as Export** (plus the original); the format follows the chosen extension (Ctrl+S) |
@@ -105,7 +106,7 @@ them, sanitize them — and display them without letting them leave your machine
 | **Attachments** | Open or save a file. **Save all** preserves existing files and numbers duplicates. |
 | **Copy** | Addresses with one click (or all of a field) · metadata as text or JSON |
 | **Recent files** | Last 10, persistent, in the File menu |
-| **OS association** | Dialog to choose which types (.msg/.eml/.emlx) the app opens (Linux via xdg-mime; Finder guide on macOS) |
+| **OS association** | In the Full and Light desktop apps, use **Associate files** to choose which formats each viewer opens on double-click (`.msg`, `.eml`, `.emlx`) on macOS and Linux. |
 
 ### 🔬 Technical analysis (source view)
 
@@ -123,13 +124,15 @@ them, sanitize them — and display them without letting them leave your machine
 
 Choose an edition. The installer detects your platform, verifies the package SHA-256 checksum and updates only the selected edition. Full and Light can coexist.
 
+The installer shows the installed version and asks before replacing it. Declining keeps your installation. After installation, a separate prompt offers to remove additional copies of the same edition. On macOS it checks `~/Applications` and `/Applications` and offers to move the system-wide copy to Trash. On Linux it checks DEB, RPM and the installer's AppImage. Use `--replace` to automate an update or reinstall in the same location. This option does not authorize duplicate removal or downgrades.
+
 **Full** includes analysis, batch review, the command line and export.
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)"
 ```
 
-**Light** lets you read a message, inspect its links and choose which images to download.
+**Light** opens every message in **Original layout** with scripts and remote downloads blocked. Select **Reader** for a simplified view.
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater/main/scripts/install.sh)" -- --light
@@ -138,15 +141,15 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/oscarhenriquezg/msgeater
 [Review the script](scripts/install.sh) before running it. These commands use the [latest stable release](https://github.com/oscarhenriquezg/msgeater/releases/latest). Light requires a release containing its packages, starting with 0.9.0. The installer stops if the selected edition is missing.
 
 - **Linux x86_64** uses DEB on Debian and derivatives, RPM for Full on Fedora and compatible distributions, and AppImage elsewhere. Native packages require `sudo`. For a root-free AppImage, append `-- --appimage` to the Full command or `--appimage` to the Light command. The executable goes in `~/.local/bin`. If FUSE is unavailable, the menu entry uses `--appimage-extract-and-run`.
-- **Intel and Apple Silicon Macs** use the universal ZIP. The installer checks the bundle before replacing `MsgEater.app` or `MsgEater Light.app` in `~/Applications`. Version 0.9.0 is ad hoc signed and lacks Apple notarization. The installer preserves macOS quarantine settings.
+- **Intel and Apple Silicon Macs** use the universal ZIP. The installer checks the bundle before replacing `MsgEater.app` or `MsgEater Light.app` in `~/Applications`. Version 0.10.0 is ad hoc signed and lacks Apple notarization. The installer preserves macOS quarantine settings.
 
 From a repository checkout, you can preview the selected package or install from a trusted local release directory.
 
 ```bash
 bash scripts/install.sh --dry-run
 bash scripts/install.sh --light --dry-run
-bash scripts/install.sh --from release/0.9.0
-bash scripts/install.sh --from release/0.9.0 --light
+bash scripts/install.sh --from release/0.10.0
+bash scripts/install.sh --from release/0.10.0 --light
 ```
 
 ### Manual download and verification
@@ -185,6 +188,17 @@ each one proves is detailed in
 **[docs/VERIFY-RELEASE.md](docs/VERIFY-RELEASE.md)**, and the runtime
 protection model (sandbox, sanitization, network blocking) is in
 **[SECURITY.en.md](SECURITY.en.md)**.
+
+### Trusted redirects and VirusTotal
+
+In **Full**, open **More → Trusted redirects**. In **Light**, select **Redirects** at the bottom of the message. Each edition starts with an empty list stored locally. The standalone HTML viewer relies on browser storage.
+
+1. Select **Add intermediary** from a warning or enter an exact domain such as `nam01.safelinks.protection.outlook.com`. The Safe Links option covers all Microsoft regions.
+2. Leave the parameter as `url` for Outlook. For a custom intermediary, enter the parameter containing the HTTP or HTTPS address. Save changes. You can disable or remove rules later.
+3. The shield and arrow identify an authorized intermediary. Hover to see the declared destination. Opening still uses the original corporate link. The reader interprets up to five HTTPS wrappers offline. Opaque, ambiguous or mismatched destinations still trigger warnings. This does not verify site safety.
+4. Full supports copying and pasting JSON rules. Batches use the rules in effect when started. Run a new batch after changes. The CLI does not use personal rules.
+
+Select **SHA-256** beside an attachment to copy the digest or look up its VirusTotal report in your browser. Confirmation shares only the digest, never the file. An absent report does not imply safety. **VirusTotal** in the footer also lists links. Copy an address and open the blank URL form. Check before pasting. Queried indicators may become public. Avoid internal URLs, personal data and access tokens. [VirusTotal guidance](https://docs.virustotal.com/docs/searching)
 
 ## Known limitations (by design)
 

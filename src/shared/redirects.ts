@@ -1,7 +1,8 @@
 export type Rule = { domain: string; param: string; enabled: boolean };
 export type RulesApi = {
   getRules(): Promise<Rule[]>;
-  saveRules(rules: Rule[]): Promise<boolean>;
+  saveRules(rules: Rule[], previous: Rule[]): Promise<boolean>;
+  onRulesChanged?(callback: () => void): void;
 };
 export const outlook = '*.safelinks.protection.outlook.com';
 

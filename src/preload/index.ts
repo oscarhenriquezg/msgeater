@@ -13,7 +13,8 @@ import type {
 
 const api: MsgEaterApi & { openDroppedFile(file: File): Promise<LoadResult> } = {
   getRules: () => ipcRenderer.invoke('redirects:get'),
-  saveRules: rules => ipcRenderer.invoke('redirects:save', rules),
+  saveRules: (rules, previous) => ipcRenderer.invoke('redirects:save', rules, previous),
+  onRulesChanged: cb => { ipcRenderer.on('redirects:changed', () => cb()); },
   refreshSignals: () => ipcRenderer.invoke('redirects:signals'),
   selectBatch: folder => ipcRenderer.invoke('review:select', folder),
   nextBatch: () => ipcRenderer.invoke('review:next'),

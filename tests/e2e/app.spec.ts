@@ -886,3 +886,30 @@ test('Full: el informe externo solo recibe el SHA-256 tras confirmar', async () 
   await page.click('#vt-go');
   await expect.poll(opened).toBe('https://www.virustotal.com/gui/file/' + hash + '/detection');
 });
+
+test('Full: revocar confianza actualiza otras ventanas e impide guardar una lista obsoleta', async () => {
+  await launch(join(FIXTURES,'html-basic.msg'));
+  await expect(page.locator('#subject')).toHaveText('Informe trimestral Q2');
+  await page.click('#more');
+  await page.click('#redirect-settings');
+  await page.click('#outlook-rule');
+  await page.click('#rule-save');
+  await expect(page.locator('#redirect-dialog')).toBeHidden();
+  const old = await page.evaluate(() => window.msgEater.getRules());
+  expect(old).toHaveLength(1);
+  await page.click('#more');
+  await page.click('#redirect-settings');
+  await expect(page.locator('#rule-list input')).toBeChecked();
+  const opened = app.waitForEvent('window');
+  await app.evaluate(async ({BrowserWindow}, preload) => {
+    const url = BrowserWindow.getAllWindows()[0].webContents.getURL();
+    const second = new BrowserWindow({show:false, webPreferences:{sandbox:false, contextIsolation:true, preload}});
+    await second.loadURL(url);
+  }, join(ROOT,'out/preload/index.mjs'));
+  const other = await opened;
+  expect(await other.evaluate(previous => window.msgEater.saveRules([], previous), old)).toBe(true);
+  await expect(page.locator('#rule-list input')).toHaveCount(0);
+  await expect(page.locator('#rule-feedback')).not.toBeEmpty();
+  expect(await page.evaluate(previous => window.msgEater.saveRules(previous, previous), old)).toBe(false);
+  expect(await page.evaluate(() => window.msgEater.getRules())).toEqual([]);
+});

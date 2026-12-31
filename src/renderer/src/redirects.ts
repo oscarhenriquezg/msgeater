@@ -54,12 +54,14 @@ function openRules(host = '') {
   get('rule-feedback').textContent = '';
   const json = get('rule-json') as HTMLTextAreaElement | null;
   if (json) json.value = '';
+  draftBase = rules;
   draft = rules.map(rule => ({...rule}));
   render();
   dialog.showModal();
   field.focus();
 }
 
+let draftBase: Rule[] = [];
 let draft: Rule[] = [];
 function render() {
   const list = get('rule-list');
@@ -153,12 +155,23 @@ export async function initRedirects(api: RulesApi | undefined, changed: () => vo
     if (field.value.trim() && !add()) return;
     const next = draft.map(r => ({...r}));
     try {
-      if (!await store.saveRules(next)) throw new Error();
+      if (!await store.saveRules(next, draftBase)) throw new Error();
       rules = next;
       dialog.close();
       changed();
     } catch { feedback.textContent = tr('No se pudieron guardar las reglas.', 'Could not save rules.'); }
   };
+  store.onRulesChanged?.(async () => {
+    try { rules = await store.getRules(); } catch { rules = []; }
+    if (dialog.open) {
+      draftBase = rules;
+      draft = rules.map(rule => ({...rule}));
+      render();
+      feedback.textContent = tr('Otra ventana actualizó la lista. Revisa los cambios antes de guardar.',
+        'Another window updated the list. Review the changes before saving.');
+    }
+    changed();
+  });
   try {
     const saved = await store.getRules();
     if (validRules(saved)) rules = saved;

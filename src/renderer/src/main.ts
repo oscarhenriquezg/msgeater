@@ -641,6 +641,7 @@ function inspectDestinations(doc: Document): void {
 }
 
 async function refreshRules(): Promise<void> {
+  const snapshot = rules;
   const doc = currentDoc;
   const body = el.bodyFrame.contentDocument;
   if (!doc || !body) return;
@@ -648,7 +649,7 @@ async function refreshRules(): Promise<void> {
   inspectDestinations(body);
   applyMismatchState();
   const signals = await api.refreshSignals();
-  if (currentDoc !== doc) return;
+  if (currentDoc !== doc || snapshot !== rules) return;
   if (!signals) return toast(t('reader.refreshError'), undefined, true);
   doc.signals = signals;
   renderForensics(doc);

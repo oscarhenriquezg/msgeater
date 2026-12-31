@@ -7,7 +7,7 @@ if (process.isMainFrame) {
     associateTypes: exts => ipcRenderer.invoke('associate-types', exts),
     onAssociate: cb => { ipcRenderer.on('light:associate', () => cb()); },
     getRules: () => ipcRenderer.invoke('redirects:get'),
-    saveRules: rules => ipcRenderer.invoke('redirects:save', rules),
+    saveRules: (rules, previous) => ipcRenderer.invoke('redirects:save', rules, previous),
     onFile(cb) {
       ipcRenderer.on('light:file', (_event, file: LightFile) => cb(file));
       ipcRenderer.send('light:ready');
